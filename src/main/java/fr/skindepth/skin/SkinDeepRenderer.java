@@ -152,19 +152,35 @@ public final class SkinDeepRenderer {
                 + velocity.getZ() * velocity.getZ());
         boolean sneaking = target.isSneaking();
         boolean sprinting = target.isSprinting();
-        float intensity = target.isOnGround()
-                ? (float) Math.min(1.0, horizontalSpeed / (sprinting ? 0.27 : 0.22))
-                : 0.0f;
-        if (intensity > 0.03f) {
-            model.animationPhase += (0.35f + (float) horizontalSpeed * 0.5f)
-                    * (sprinting ? 1.35f : 1.0f);
+        boolean swimming = target.isSwimming();
+        boolean gliding = target.isGliding();
+        double totalSpeed = Math.sqrt(velocity.getX() * velocity.getX()
+                + velocity.getY() * velocity.getY() + velocity.getZ() * velocity.getZ());
+        float intensity;
+        if (swimming || gliding) {
+            intensity = (float) Math.min(1.0, totalSpeed / 0.18);
+            if (intensity > 0.02f) model.animationPhase += 0.2f + (float) totalSpeed * 1.1f;
+        } else {
+            intensity = target.isOnGround()
+                    ? (float) Math.min(1.0, horizontalSpeed / (sprinting ? 0.27 : 0.22))
+                    : 0.0f;
+            if (intensity > 0.03f) {
+                model.animationPhase += (0.35f + (float) horizontalSpeed * 0.5f)
+                        * (sprinting ? 1.35f : 1.0f);
+            }
         }
-        float swing = (float) Math.sin(model.animationPhase) * 0.68f * intensity
-                * (sprinting ? 1.25f : 1.0f) * (sneaking ? 0.3f : 1.0f);
-        float bodyPitch = sneaking ? 0.5f : 0.0f;
+        float swing = swimming
+                ? (float) Math.sin(model.animationPhase) * 0.78f * Math.max(0.35f, intensity)
+                : gliding ? 0.0f
+                : (float) Math.sin(model.animationPhase) * 0.68f * intensity
+                    * (sprinting ? 1.25f : 1.0f) * (sneaking ? 0.3f : 1.0f);
+        float bodyPitch = swimming || gliding ? (float) (Math.PI / 2.0)
+                : sneaking ? 0.5f : 0.0f;
+        float bodyPivotY = swimming || gliding ? 0.4f : 1.5f;
         float headPitch = (float) Math.toRadians(current.getPitch());
         headPitch = Math.max(-1.2f, Math.min(1.2f, headPitch));
-        Pose pose = new Pose(bodyPitch, headPitch, swing, sneaking ? -0.16f : 0.0f);
+        Pose pose = new Pose(bodyPitch, headPitch, swing, sneaking ? -0.16f : 0.0f,
+                bodyPivotY, swimming, gliding);
         boolean moved = !model.lastOrigin.getWorld().equals(current.getWorld())
                 || model.lastOrigin.distanceSquared(current) >= 0.0004
                 || Math.abs(angleDifference(model.lastYaw, yaw)) >= 0.5f;
@@ -187,7 +203,7 @@ public final class SkinDeepRenderer {
 
     private static Vector3f applyPose(Vector3f position,
                                       SkinModelLayout.Part part, Pose pose) {
-        Vector3f bodyPivot = new Vector3f(0.0f, 1.5f, 0.0f);
+        Vector3f bodyPivot = new Vector3f(0.0f, pose.bodyPivotY(), 0.0f);
         Vector3f transformed = rotateAroundX(position, bodyPivot, pose.bodyPitch());
         Vector3f transformedBodyPivot = rotateAroundX(bodyPivot, bodyPivot, pose.bodyPitch());
 
@@ -213,7 +229,13 @@ public final class SkinDeepRenderer {
                     || part == SkinModelLayout.Part.LEFT_ARM) ? 1.5f : 0.75f;
             Vector3f pivot = rotateAroundX(
                     new Vector3f(pivotX, pivotY, 0.0f), bodyPivot, pose.bodyPitch());
-            return rotateAroundX(transformed, pivot, angle);
+            Vector3f result = rotateAroundX(transformed, pivot, angle);
+            if (pose.gliding() && (part == SkinModelLayout.Part.RIGHT_ARM
+                    || part == SkinModelLayout.Part.LEFT_ARM)) {
+                float spread = part == SkinModelLayout.Part.RIGHT_ARM ? -1.15f : 1.15f;
+                result = rotateAroundZ(result, pivot, spread);
+            }
+            return result;
         }
         return transformed;
     }
@@ -229,12 +251,25 @@ public final class SkinDeepRenderer {
                 pivot.z + dy * sin + dz * cos);
     }
 
-    private record Pose(float bodyPitch, float headPitch, float swing, float verticalOffset) {
+    private static Vector3f rotateAroundZ(Vector3f point, Vector3f pivot, float angle) {
+        if (angle == 0.0f) return new Vector3f(point);
+        float dx = point.x - pivot.x;
+        float dy = point.y - pivot.y;
+        float cos = (float) Math.cos(angle);
+        float sin = (float) Math.sin(angle);
+        return new Vector3f(pivot.x + dx * cos - dy * sin,
+                pivot.y + dx * sin + dy * cos, point.z);
+    }
+
+    private record Pose(float bodyPitch, float headPitch, float swing, float verticalOffset,
+                       float bodyPivotY, boolean swimming, boolean gliding) {
         private boolean approximatelyEquals(Pose other) {
             return Math.abs(bodyPitch - other.bodyPitch) < 0.01f
                     && Math.abs(headPitch - other.headPitch) < 0.01f
                     && Math.abs(swing - other.swing) < 0.01f
-                    && Math.abs(verticalOffset - other.verticalOffset) < 0.001f;
+                    && Math.abs(verticalOffset - other.verticalOffset) < 0.001f
+                    && Math.abs(bodyPivotY - other.bodyPivotY) < 0.001f
+                    && swimming == other.swimming && gliding == other.gliding;
         }
     }
 
