@@ -33,9 +33,7 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
         renderer = new SkinDeepRenderer(this);
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("SkinDeep " + getPluginMeta().getVersion() + " enabled.");
-        getLogger().info(isEaglerApiAvailable()
-                ? "API Eaglercraft détectée : lecture directe des skins activée."
-                : "API Eaglercraft absente : utilisation des textures exposées par Bukkit.");
+        getLogger().info("Source des skins : NameMC uniquement.");
         if (getCommand("skindeep") != null) getCommand("skindeep").setExecutor(this::handleCommand);
     }
 
@@ -63,8 +61,6 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             sender.sendMessage(ChatColor.YELLOW + "/skindeep inspect [joueur]" + ChatColor.GRAY + " - analyse un skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep render [joueur]" + ChatColor.GRAY + " - affiche les cubes du skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep testvoxels [joueur]" + ChatColor.GRAY + " - génère un mannequin entièrement bleu sans charger de skin");
-            sender.sendMessage(ChatColor.YELLOW + "/skindeep inspecturl <url-https> [joueur]" + ChatColor.GRAY + " - analyse un skin depuis une URL PNG");
-            sender.sendMessage(ChatColor.YELLOW + "/skindeep renderurl <url-https> [joueur]" + ChatColor.GRAY + " - affiche un skin depuis une URL PNG");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep clear [joueur]" + ChatColor.GRAY + " - recompose le skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep pack" + ChatColor.GRAY + " - envoie le resource pack aux joueurs");
             return true;
@@ -82,17 +78,6 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             case "testvoxels" -> {
                 Player target = findTarget(sender, args, 1);
                 if (target != null) renderBlueTest(sender, target);
-            }
-            case "inspecturl", "renderurl" -> {
-                if (args.length < 2 || args.length > 3) {
-                    sender.sendMessage(ChatColor.RED + "Utilisation : /skindeep " + args[0].toLowerCase(Locale.ROOT)
-                            + " <url-https> [joueur]");
-                    return true;
-                }
-                Player target = findTarget(sender, args, 2);
-                if (target != null) {
-                    loadSkinFromUrl(sender, target, args[1], args[0].equalsIgnoreCase("renderurl"));
-                }
             }
             case "clear" -> {
                 Player target = findTarget(sender, args, 1);
@@ -112,40 +97,6 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
         return true;
     }
 
-    private void loadSkinFromUrl(CommandSender sender, Player target, String rawUrl, boolean render) {
-        final URI uri;
-        try {
-            uri = URI.create(rawUrl);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
-                    || uri.getUserInfo() != null || uri.getFragment() != null) {
-                throw new IllegalArgumentException("Une URL HTTPS directe vers un fichier PNG est requise.");
-            }
-            for (InetAddress address : InetAddress.getAllByName(uri.getHost())) {
-                if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
-                        || address.isSiteLocalAddress() || address.isMulticastAddress()) {
-                    throw new IllegalArgumentException("Adresse de serveur non autorisee.");
-                }
-            }
-        } catch (Exception exception) {
-            sender.sendMessage(ChatColor.RED + "URL de skin invalide : " + exception.getMessage());
-            return;
-        }
-
-        sender.sendMessage(ChatColor.YELLOW + "Telechargement du skin depuis une URL HTTPS...");
-        textureLoader.load(uri).whenComplete((texture, error) ->
-                Bukkit.getScheduler().runTask(this, () -> {
-                    if (!isEnabled()) return;
-                    if (error != null) {
-                        Throwable cause = error instanceof CompletionException && error.getCause() != null
-                                ? error.getCause() : error;
-                        getLogger().warning("Echec du chargement du skin URL pour " + target.getName()
-                                + " : " + cause.getMessage());
-                        sender.sendMessage(ChatColor.RED + "Impossible de charger ce skin : " + cause.getMessage());
-                        return;
-                    }
-                    processSkin(sender, target, render, texture, false);
-                }));
-    }
     private Player findTarget(CommandSender sender, String[] args, int targetIndex) {
         if (args.length > targetIndex) {
             Player target = Bukkit.getPlayerExact(args[targetIndex]);
@@ -159,108 +110,23 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
 
     private void loadSkin(CommandSender sender, Player target, boolean render) {
         String targetName = target.getName();
+        sender.sendMessage(ChatColor.YELLOW + "Recherche du profil NameMC de " + targetName + "...");
 
-        SkinTexture eaglerTexture = loadEaglerSkinReflectively(target);
-        if (eaglerTexture != null) {
-            sender.sendMessage(ChatColor.YELLOW + "Lecture du skin Eaglercraft de " + targetName + "...");
-            processSkin(sender, target, render, eaglerTexture, isEaglerSlimModel(target));
-            return;
-        }
-
-        PlayerTextures textures = target.getPlayerProfile().getTextures();
-        URL skinUrl = textures.getSkin();
-        if (skinUrl == null) {
-            sender.sendMessage(ChatColor.YELLOW + "Recherche automatique du skin public de " + targetName + "...");
-            textureLoader.loadByUsername(targetName).whenComplete((resolved, error) ->
-                    Bukkit.getScheduler().runTask(this, () -> {
-                        if (!isEnabled()) return;
-                        if (error != null) {
-                            Throwable cause = error instanceof CompletionException && error.getCause() != null
-                                    ? error.getCause() : error;
-                            getLogger().warning("Échec de la recherche du skin Minecraft pour " + targetName
-                                    + " : " + cause.getMessage());
-                            sender.sendMessage(ChatColor.RED + "Impossible de récupérer le skin de "
-                                    + targetName + " : " + cause.getMessage());
-                            sender.sendMessage(ChatColor.GRAY + "Le pseudo doit correspondre à un compte Minecraft Java public.");
-                            return;
-                        }
-                        processSkin(sender, target, render, resolved.texture(), resolved.slimArms());
-                    }));
-            return;
-        }
-
-        sender.sendMessage(ChatColor.YELLOW + "Chargement du skin de " + targetName + "...");
-        URI skinUri;
-        try {
-            skinUri = skinUrl.toURI();
-        } catch (Exception exception) {
-            sender.sendMessage(ChatColor.RED + "L'adresse du skin est invalide.");
-            return;
-        }
-
-        boolean slimArms = textures.getSkinModel() == PlayerTextures.SkinModel.SLIM;
-        textureLoader.load(skinUri).whenComplete((texture, error) ->
+        textureLoader.loadByUsername(targetName).whenComplete((resolved, error) ->
                 Bukkit.getScheduler().runTask(this, () -> {
                     if (!isEnabled()) return;
                     if (error != null) {
                         Throwable cause = error instanceof CompletionException && error.getCause() != null
                                 ? error.getCause() : error;
-                        getLogger().warning("Échec de lecture du skin de " + targetName + " : " + cause.getMessage());
-                        sender.sendMessage(ChatColor.RED + "Impossible de lire ce skin : " + cause.getMessage());
+                        getLogger().warning("Échec de récupération du skin NameMC pour " + targetName
+                                + " : " + cause.getMessage());
+                        sender.sendMessage(ChatColor.RED + "Impossible de récupérer le skin NameMC de "
+                                + targetName + " : " + cause.getMessage());
+                        sender.sendMessage(ChatColor.GRAY + "Aucune autre source de skin ne sera utilisée.");
                         return;
                     }
-                    processSkin(sender, target, render, texture, slimArms);
+                    processSkin(sender, target, render, resolved.texture(), resolved.slimArms());
                 }));
-    }
-
-
-    // L'intégration Eagler est réflexive : l'API reste facultative.
-    private boolean isEaglerApiAvailable() {
-        try {
-            Class.forName("net.lax1dude.eaglercraft.backend.server.api.bukkit.EaglerXServerAPI",
-                    false, getClass().getClassLoader());
-            return true;
-        } catch (ClassNotFoundException | LinkageError exception) {
-            return false;
-        }
-    }
-
-    private Object getEaglerSkinObject(Player target) throws ReflectiveOperationException {
-        ClassLoader loader = getClass().getClassLoader();
-        Class<?> apiClass = Class.forName(
-                "net.lax1dude.eaglercraft.backend.server.api.bukkit.EaglerXServerAPI", true, loader);
-        Object api = apiClass.getMethod("instance").invoke(null);
-        Object eaglerPlayer = apiClass.getMethod("getEaglerPlayer", Player.class).invoke(api, target);
-        if (eaglerPlayer == null) return null;
-        Object optionalSkin = eaglerPlayer.getClass().getMethod("getEaglerSkin").invoke(eaglerPlayer);
-        return optionalSkin == null ? null : optionalSkin.getClass().getMethod("orNull").invoke(optionalSkin);
-    }
-
-    private SkinTexture loadEaglerSkinReflectively(Player target) {
-        try {
-            Object skin = getEaglerSkinObject(target);
-            if (skin == null || !(boolean) skin.getClass().getMethod("isSkinCustom").invoke(skin)) return null;
-            byte[] pixels = (byte[]) skin.getClass()
-                    .getMethod("getCustomSkinPixels_ABGR8_64x64").invoke(skin);
-            return SkinTexture.fromAbgr(pixels);
-        } catch (ClassNotFoundException exception) {
-            return null;
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
-            getLogger().warning("Lecture du skin Eagler impossible pour " + target.getName()
-                    + " : " + exception.getMessage());
-            return null;
-        }
-    }
-
-    private boolean isEaglerSlimModel(Player target) {
-        try {
-            Object skin = getEaglerSkinObject(target);
-            if (skin == null) return false;
-            Object model = skin.getClass().getMethod("getCustomSkinModelId").invoke(skin);
-            return model != null && "ALEX".equalsIgnoreCase(model.toString());
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
-            return false;
-        }
     }
 
     private void renderBlueTest(CommandSender sender, Player target) {
