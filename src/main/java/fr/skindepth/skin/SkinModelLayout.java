@@ -140,6 +140,10 @@ public final class SkinModelLayout {
                 .toList();
     }
 
+    public List<FaceUv> faces(Layer layer) {
+        return faces.stream().filter(face -> face.layer() == layer).toList();
+    }
+
     public boolean hasOuterLayer() {
         return faces.stream().anyMatch(face -> face.layer() == Layer.OUTER);
     }
