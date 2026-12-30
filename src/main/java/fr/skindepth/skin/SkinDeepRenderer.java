@@ -44,7 +44,8 @@ public final class SkinDeepRenderer {
     }
 
     public int render(Player target, SkinModelLayout layout,
-                      List<SkinModelLayout.FacePixel> pixels, int maximumPixels) {
+                      List<SkinModelLayout.FacePixel> pixels, int maximumPixels,
+                      boolean hideOriginalPlayer) {
         if (pixels.size() > maximumPixels) {
             throw new IllegalArgumentException("Ce skin demande " + pixels.size()
                     + " cubes, au-dessus de la limite configurée (" + maximumPixels + ").");
@@ -84,6 +85,13 @@ public final class SkinDeepRenderer {
 
         RenderedModel model = new RenderedModel(target.getUniqueId(), displays,
                 origin.getWorld().getUID(), origin.clone(), origin.getYaw());
+        if (hideOriginalPlayer) {
+            for (Player viewer : Bukkit.getOnlinePlayers()) {
+                if (viewer.equals(target)) continue;
+                viewer.hidePlayer(plugin, target);
+                model.hiddenViewerIds.add(viewer.getUniqueId());
+            }
+        }
         model.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> follow(model), 2L, 2L);
         rendered.put(target.getUniqueId(), model);
         return displays.size();
@@ -96,6 +104,24 @@ public final class SkinDeepRenderer {
         for (PixelDisplay pixelDisplay : model.displays) {
             var entity = Bukkit.getEntity(pixelDisplay.entityId());
             if (entity != null) entity.remove();
+        }
+        Player target = Bukkit.getPlayer(playerId);
+        if (target != null) {
+            for (UUID viewerId : model.hiddenViewerIds) {
+                Player viewer = Bukkit.getPlayer(viewerId);
+                if (viewer != null) viewer.showPlayer(plugin, target);
+            }
+        }
+    }
+
+    public void hideRenderedTargetsFrom(Player viewer) {
+        for (RenderedModel model : rendered.values()) {
+            if (model.playerId.equals(viewer.getUniqueId())) continue;
+            Player target = Bukkit.getPlayer(model.playerId);
+            if (target != null && target.isOnline()) {
+                viewer.hidePlayer(plugin, target);
+                model.hiddenViewerIds.add(viewer.getUniqueId());
+            }
         }
     }
 
@@ -259,6 +285,7 @@ public final class SkinDeepRenderer {
         private Location lastOrigin;
         private float lastYaw;
         private BukkitTask task;
+        private final java.util.Set<UUID> hiddenViewerIds = new java.util.HashSet<>();
 
         private RenderedModel(UUID playerId, List<PixelDisplay> displays,
                               UUID worldId, Location lastOrigin, float lastYaw) {
