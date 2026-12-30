@@ -7,7 +7,7 @@ A standalone Paper plugin inspired by the pixel-based transformations of the Ski
 - Minecraft server: Paper 1.21.11
 - Java: 21
 - Build: Gradle
-- Runtime plugin dependencies: none
+- Runtime plugin dependencies: none (Eagler skin API integration is optional and detected at runtime)
 - Client requirement: the included resource pack is required to display the custom colored cubes.
 
 ## Downloads and installation
@@ -65,6 +65,7 @@ The plugin JAR is generated in `build/libs/` and the client resource pack in `bu
 - Partially transparent overlay texels are currently displayed as opaque colored cubes.
 - Each skin pixel is a separate display entity. Large numbers of simultaneously rendered players can therefore be expensive; use the configured cube limit and test server performance.
 - Exact appearance must still be verified in a real 1.21.11 client with the resource pack accepted.
+- On plain Paper, SkinDeep reads skins exposed through Bukkit player profiles. Reading custom Eaglercraft skins requires a compatible server-side bridge that exposes the skin pixels; that bridge is optional for plugin startup and for ordinary Bukkit-profile skins.
 
 ## Development status
 
