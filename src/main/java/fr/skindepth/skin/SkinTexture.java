@@ -16,6 +16,27 @@ public final class SkinTexture {
         this.argb = image.getRGB(0, 0, width, height, null, 0, width);
     }
 
+    /**
+     * Builds a 64x64 skin from EaglerXServer's ABGR8 pixel buffer.
+     * Each pixel is stored as alpha, blue, green, red.
+     */
+    public static SkinTexture fromAbgr(byte[] pixels) {
+        if (pixels == null || pixels.length != 64 * 64 * 4) {
+            throw new IllegalArgumentException("La texture Eaglercraft doit contenir 64x64 pixels ABGR.");
+        }
+        BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        int[] colors = new int[64 * 64];
+        for (int i = 0, offset = 0; i < colors.length; i++, offset += 4) {
+            int alpha = pixels[offset] & 0xFF;
+            int blue = pixels[offset + 1] & 0xFF;
+            int green = pixels[offset + 2] & 0xFF;
+            int red = pixels[offset + 3] & 0xFF;
+            colors[i] = (alpha << 24) | (red << 16) | (green << 8) | blue;
+        }
+        image.setRGB(0, 0, 64, 64, colors, 0, 64);
+        return new SkinTexture(image);
+    }
+
     public int width() { return width; }
     public int height() { return height; }
 
