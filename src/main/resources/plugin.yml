@@ -4,6 +4,7 @@ main: fr.skindepth.SkinDeepPlugin
 api-version: '1.21.11'
 author: ElouanLJ
 description: A Paper implementation inspired by Skin Deep's skin-pixel transformations.
+softdepend: [EaglercraftXServer]
 commands:
   skindeep:
     description: SkinDeep plugin and renderer commands.
