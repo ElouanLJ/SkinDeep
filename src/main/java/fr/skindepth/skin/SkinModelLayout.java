@@ -23,7 +23,7 @@ public final class SkinModelLayout {
     /** A rectangular UV region assigned to one cuboid face. */
     public record FaceUv(Part part, Layer layer, Face face,
                          int u, int v, int width, int height,
-                         float inflate) {
+                         float inflate, boolean mirrorU) {
         public FaceUv {
             if (u < 0 || v < 0 || width <= 0 || height <= 0) {
                 throw new IllegalArgumentException("Invalid UV rectangle");
@@ -33,10 +33,12 @@ public final class SkinModelLayout {
 
     private final List<FaceUv> faces;
     private final boolean slimArms;
+    private final boolean legacy;
 
-    private SkinModelLayout(List<FaceUv> faces, boolean slimArms) {
+    private SkinModelLayout(List<FaceUv> faces, boolean slimArms, boolean legacy) {
         this.faces = List.copyOf(faces);
         this.slimArms = slimArms;
+        this.legacy = legacy;
     }
 
     /**
@@ -60,24 +62,51 @@ public final class SkinModelLayout {
         addBox(faces, Part.RIGHT_LEG, Layer.OUTER, 0, 32, 4, 12, 4, 0.25f);
         addBox(faces, Part.LEFT_LEG, Layer.OUTER, 0, 48, 4, 12, 4, 0.25f);
 
-        return new SkinModelLayout(faces, slimArms);
+        return new SkinModelLayout(faces, slimArms, false);
+    }
+
+    /**
+     * Creates the pre-1.8 64x32 layout. Old skins contain only the right
+     * limbs; the left limbs reuse those UV regions mirrored horizontally.
+     */
+    public static SkinModelLayout legacy() {
+        List<FaceUv> faces = new ArrayList<>();
+        addBox(faces, Part.HEAD, Layer.BASE, 0, 0, 8, 8, 8, 0.0f);
+        addBox(faces, Part.BODY, Layer.BASE, 16, 16, 8, 12, 4, 0.0f);
+        addBox(faces, Part.RIGHT_ARM, Layer.BASE, 40, 16, 4, 12, 4, 0.0f);
+        addBox(faces, Part.RIGHT_LEG, Layer.BASE, 0, 16, 4, 12, 4, 0.0f);
+        addMirroredBox(faces, Part.LEFT_ARM, 40, 16, 4, 12, 4);
+        addMirroredBox(faces, Part.LEFT_LEG, 0, 16, 4, 12, 4);
+        return new SkinModelLayout(faces, false, true);
+    }
+
+    private static void addMirroredBox(List<FaceUv> out, Part part,
+                                       int x, int y, int width, int height, int depth) {
+        addBox(out, part, Layer.BASE, x, y, width, height, depth, 0.0f, true);
     }
 
     private static void addBox(List<FaceUv> out, Part part, Layer layer,
                                int x, int y, int width, int height, int depth,
                                float inflate) {
+        addBox(out, part, layer, x, y, width, height, depth, inflate, false);
+    }
+
+    private static void addBox(List<FaceUv> out, Part part, Layer layer,
+                               int x, int y, int width, int height, int depth,
+                               float inflate, boolean mirrorU) {
         // Unfolded cuboid: top, bottom, then right/front/left/back side by side.
-        add(out, part, layer, Face.TOP, x + depth, y, width, depth, inflate);
-        add(out, part, layer, Face.BOTTOM, x + depth + width, y, width, depth, inflate);
-        add(out, part, layer, Face.RIGHT, x, y + depth, depth, height, inflate);
-        add(out, part, layer, Face.FRONT, x + depth, y + depth, width, height, inflate);
-        add(out, part, layer, Face.LEFT, x + depth + width, y + depth, depth, height, inflate);
-        add(out, part, layer, Face.BACK, x + depth + width + depth, y + depth, width, height, inflate);
+        add(out, part, layer, Face.TOP, x + depth, y, width, depth, inflate, mirrorU);
+        add(out, part, layer, Face.BOTTOM, x + depth + width, y, width, depth, inflate, mirrorU);
+        add(out, part, layer, Face.RIGHT, x, y + depth, depth, height, inflate, mirrorU);
+        add(out, part, layer, Face.FRONT, x + depth, y + depth, width, height, inflate, mirrorU);
+        add(out, part, layer, Face.LEFT, x + depth + width, y + depth, depth, height, inflate, mirrorU);
+        add(out, part, layer, Face.BACK, x + depth + width + depth, y + depth, width, height, inflate, mirrorU);
     }
 
     private static void add(List<FaceUv> out, Part part, Layer layer, Face face,
-                            int u, int v, int width, int height, float inflate) {
-        out.add(new FaceUv(part, layer, face, u, v, width, height, inflate));
+                            int u, int v, int width, int height, float inflate,
+                            boolean mirrorU) {
+        out.add(new FaceUv(part, layer, face, u, v, width, height, inflate, mirrorU));
     }
 
     public List<FaceUv> faces() {
@@ -88,6 +117,10 @@ public final class SkinModelLayout {
         return slimArms;
     }
 
+    public boolean legacy() {
+        return legacy;
+    }
+
     public List<FaceUv> faces(Part part, Layer layer) {
         return faces.stream()
                 .filter(face -> face.part() == part && face.layer() == layer)
@@ -95,7 +128,7 @@ public final class SkinModelLayout {
     }
 
     public boolean hasOuterLayer() {
-        return true;
+        return !legacy;
     }
 
     /** A visible texture texel located on one specific cuboid face. */
@@ -106,15 +139,17 @@ public final class SkinModelLayout {
      * model part, layer, face and position within that face.
      */
     public List<FacePixel> mapVisiblePixels(SkinTexture texture) {
-        if (texture.width() != 64 || texture.height() != 64) {
-            throw new IllegalArgumentException("The modern model layout requires a 64x64 skin");
+        int expectedHeight = legacy ? 32 : 64;
+        if (texture.width() != 64 || texture.height() != expectedHeight) {
+            throw new IllegalArgumentException("This model layout requires a 64x" + expectedHeight + " skin");
         }
 
         List<FacePixel> mapped = new ArrayList<>();
         for (FaceUv face : faces) {
             for (int y = 0; y < face.height(); y++) {
                 for (int x = 0; x < face.width(); x++) {
-                    int argb = texture.argbAt(face.u() + x, face.v() + y);
+                    int sourceX = face.u() + (face.mirrorU() ? face.width() - 1 - x : x);
+                    int argb = texture.argbAt(sourceX, face.v() + y);
                     if (((argb >>> 24) & 0xFF) != 0) {
                         mapped.add(new FacePixel(face, x, y, argb));
                     }
