@@ -1,13 +1,18 @@
 package fr.skindepth;
 
+import fr.skindepth.skin.SkinDeepRenderer;
+import fr.skindepth.skin.SkinModelLayout;
 import fr.skindepth.skin.SkinTexture;
 import fr.skindepth.skin.SkinTextureLoader;
-import fr.skindepth.skin.SkinModelLayout;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.profile.PlayerTextures;
 
@@ -16,100 +21,177 @@ import java.net.URL;
 import java.util.Locale;
 import java.util.concurrent.CompletionException;
 
-public final class SkinDeepPlugin extends JavaPlugin {
+public final class SkinDeepPlugin extends JavaPlugin implements Listener {
     private final SkinTextureLoader textureLoader = new SkinTextureLoader();
+    private SkinDeepRenderer renderer;
 
     @Override
     public void onEnable() {
+        saveDefaultConfig();
+        renderer = new SkinDeepRenderer(this);
+        Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("SkinDeep " + getPluginMeta().getVersion() + " enabled.");
         if (getCommand("skindeep") != null) getCommand("skindeep").setExecutor(this::handleCommand);
     }
 
     @Override
     public void onDisable() {
+        if (renderer != null) renderer.clearAll();
         getLogger().info("SkinDeep disabled.");
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        String packUrl = getConfig().getString("resource-pack-url", "").trim();
+        if (!packUrl.isEmpty()) {
+            Bukkit.getScheduler().runTaskLater(this,
+                    () -> event.getPlayer().setResourcePack(packUrl), 20L);
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        renderer.clear(event.getPlayer().getUniqueId());
     }
 
     private boolean handleCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
             sender.sendMessage(ChatColor.GOLD + "SkinDeep " + ChatColor.GRAY + getPluginMeta().getVersion());
-            sender.sendMessage(ChatColor.YELLOW + "/skindeep inspect [joueur]" + ChatColor.GRAY + " - analyse le skin d'un joueur connecté");
-            sender.sendMessage(ChatColor.GRAY + "Le rendu 3D est encore en développement.");
+            sender.sendMessage(ChatColor.YELLOW + "/skindeep inspect [joueur]" + ChatColor.GRAY + " - analyse un skin");
+            sender.sendMessage(ChatColor.YELLOW + "/skindeep render [joueur]" + ChatColor.GRAY + " - affiche les cubes du skin");
+            sender.sendMessage(ChatColor.YELLOW + "/skindeep clear [joueur]" + ChatColor.GRAY + " - retire le rendu");
+            sender.sendMessage(ChatColor.YELLOW + "/skindeep pack" + ChatColor.GRAY + " - envoie le resource pack aux joueurs");
             return true;
         }
 
-        if (!args[0].equalsIgnoreCase("inspect")) {
-            sender.sendMessage(ChatColor.RED + "Sous-commande inconnue. Utilise /skindeep inspect [joueur].");
-            return true;
-        }
-
-        Player target;
-        if (args.length >= 2) {
-            target = Bukkit.getPlayerExact(args[1]);
-            if (target == null) {
-                sender.sendMessage(ChatColor.RED + "Ce joueur n'est pas connecté.");
-                return true;
+        switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "inspect" -> {
+                Player target = findTarget(sender, args, 1);
+                if (target != null) loadSkin(sender, target, false);
             }
-        } else if (sender instanceof Player player) {
-            target = player;
-        } else {
-            sender.sendMessage(ChatColor.RED + "Depuis la console, précise un joueur : /skindeep inspect <joueur>.");
-            return true;
+            case "render" -> {
+                Player target = findTarget(sender, args, 1);
+                if (target != null) loadSkin(sender, target, true);
+            }
+            case "clear" -> {
+                Player target = findTarget(sender, args, 1);
+                if (target != null) {
+                    renderer.clear(target.getUniqueId());
+                    sender.sendMessage(ChatColor.GREEN + "Rendu SkinDeep retiré pour " + target.getName() + ".");
+                }
+            }
+            case "pack" -> sendResourcePack(sender);
+            default -> sender.sendMessage(ChatColor.RED + "Sous-commande inconnue. Utilise /skindeep.");
         }
+        return true;
+    }
 
+    private Player findTarget(CommandSender sender, String[] args, int targetIndex) {
+        if (args.length > targetIndex) {
+            Player target = Bukkit.getPlayerExact(args[targetIndex]);
+            if (target == null) sender.sendMessage(ChatColor.RED + "Ce joueur n'est pas connecté.");
+            return target;
+        }
+        if (sender instanceof Player player) return player;
+        sender.sendMessage(ChatColor.RED + "Depuis la console, précise un joueur.");
+        return null;
+    }
+
+    private void loadSkin(CommandSender sender, Player target, boolean render) {
         PlayerTextures textures = target.getPlayerProfile().getTextures();
         URL skinUrl = textures.getSkin();
         PlayerTextures.SkinModel skinModel = textures.getSkinModel();
         if (skinUrl == null) {
             sender.sendMessage(ChatColor.RED + "Aucun skin personnalisé n'est disponible pour " + target.getName() + ".");
-            return true;
+            return;
         }
 
         String targetName = target.getName();
-        sender.sendMessage(ChatColor.YELLOW + "Analyse du skin de " + targetName + " en cours...");
+        sender.sendMessage(ChatColor.YELLOW + "Chargement du skin de " + targetName + "...");
         URI skinUri;
         try {
             skinUri = skinUrl.toURI();
         } catch (Exception exception) {
             sender.sendMessage(ChatColor.RED + "L'adresse du skin est invalide.");
-            return true;
+            return;
         }
 
-        textureLoader.load(skinUri).whenComplete((texture, error) -> Bukkit.getScheduler().runTask(this, () -> {
-            if (!isEnabled()) return;
-            if (error != null) {
-                Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-                getLogger().warning("Échec de lecture du skin de " + targetName + " : " + cause.getMessage());
-                sender.sendMessage(ChatColor.RED + "Impossible de lire ce skin : " + cause.getMessage());
-                return;
+        textureLoader.load(skinUri).whenComplete((texture, error) ->
+                Bukkit.getScheduler().runTask(this, () -> {
+                    if (!isEnabled()) return;
+                    if (error != null) {
+                        Throwable cause = error instanceof CompletionException && error.getCause() != null
+                                ? error.getCause() : error;
+                        getLogger().warning("Échec de lecture du skin de " + targetName + " : " + cause.getMessage());
+                        sender.sendMessage(ChatColor.RED + "Impossible de lire ce skin : " + cause.getMessage());
+                        return;
+                    }
+                    SkinModelLayout layout = layoutFor(texture, skinModel);
+                    var mappedPixels = layout.mapVisiblePixels(texture);
+                    if (render) renderSkin(sender, target, layout, mappedPixels);
+                    else sendTextureReport(sender, targetName, texture, layout, mappedPixels);
+                }));
+    }
+
+    private SkinModelLayout layoutFor(SkinTexture texture, PlayerTextures.SkinModel skinModel) {
+        boolean legacy = texture.height() == 32;
+        boolean slimArms = !legacy && skinModel == PlayerTextures.SkinModel.SLIM;
+        return legacy ? SkinModelLayout.legacy() : SkinModelLayout.modern(slimArms);
+    }
+
+    private void renderSkin(CommandSender sender, Player target, SkinModelLayout layout,
+                            java.util.List<SkinModelLayout.FacePixel> pixels) {
+        String packUrl = getConfig().getString("resource-pack-url", "").trim();
+        if (!packUrl.isEmpty()) sendResourcePack(sender);
+
+        int maximumPixels = Math.max(1, getConfig().getInt("renderer.maximum-pixels", 1400));
+        try {
+            int count = renderer.render(target, layout, pixels, maximumPixels);
+            sender.sendMessage(ChatColor.GREEN + "Rendu créé : " + ChatColor.WHITE + count
+                    + ChatColor.GREEN + " cubes pour " + target.getName() + ".");
+            sender.sendMessage(ChatColor.GRAY + "Prototype actuel : le modèle suit les déplacements et la rotation, "
+                    + "mais les bras et les jambes ne sont pas encore animés.");
+            if (packUrl.isEmpty()) {
+                sender.sendMessage(ChatColor.YELLOW + "Resource pack non configuré : ajoute son URL dans config.yml "
+                        + "et utilise /skindeep pack.");
             }
-            sendTextureReport(sender, targetName, texture, skinModel);
-        }));
-        return true;
+        } catch (IllegalArgumentException exception) {
+            sender.sendMessage(ChatColor.RED + exception.getMessage());
+        } catch (RuntimeException exception) {
+            getLogger().severe("Impossible de créer le rendu de " + target.getName() + " : " + exception);
+            sender.sendMessage(ChatColor.RED + "Erreur pendant la création du rendu. Consulte la console.");
+        }
+    }
+
+    private void sendResourcePack(CommandSender sender) {
+        String packUrl = getConfig().getString("resource-pack-url", "").trim();
+        if (packUrl.isEmpty()) {
+            sender.sendMessage(ChatColor.RED + "Aucune URL de resource pack configurée dans plugins/SkinDeep/config.yml.");
+            return;
+        }
+        for (Player viewer : Bukkit.getOnlinePlayers()) viewer.setResourcePack(packUrl);
+        sender.sendMessage(ChatColor.GREEN + "Resource pack envoyé aux joueurs connectés.");
     }
 
     private void sendTextureReport(CommandSender sender, String playerName, SkinTexture texture,
-                                   PlayerTextures.SkinModel skinModel) {
+                                   SkinModelLayout layout,
+                                   java.util.List<SkinModelLayout.FacePixel> mappedPixels) {
         sender.sendMessage(ChatColor.GREEN + "Skin de " + playerName + " chargé avec succès.");
         sender.sendMessage(ChatColor.GRAY + "Texture : " + texture.width() + "x" + texture.height());
-        sender.sendMessage(ChatColor.GRAY + "Pixels non transparents : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", texture.opaquePixelCount()));
-
-        boolean legacy = texture.height() == 32;
-        boolean slimArms = !legacy && skinModel == PlayerTextures.SkinModel.SLIM;
-        SkinModelLayout layout = legacy
-                ? SkinModelLayout.legacy()
-                : SkinModelLayout.modern(slimArms);
-        var mappedPixels = layout.mapVisiblePixels(texture);
+        sender.sendMessage(ChatColor.GRAY + "Pixels non transparents : " + ChatColor.WHITE
+                + String.format(Locale.ROOT, "%,d", texture.opaquePixelCount()));
         long basePixels = mappedPixels.stream()
-                .filter(pixel -> pixel.face().layer() == SkinModelLayout.Layer.BASE)
-                .count();
+                .filter(pixel -> pixel.face().layer() == SkinModelLayout.Layer.BASE).count();
         long outerPixels = mappedPixels.size() - basePixels;
-        sender.sendMessage(ChatColor.GRAY + "Format : " + (layout.isLegacy() ? "ancien 64x32" : "moderne 64x64"));
-        sender.sendMessage(ChatColor.GRAY + "Pixels associés au modèle : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", mappedPixels.size()));
-        sender.sendMessage(ChatColor.GRAY + "Couche principale : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", basePixels)
-                + ChatColor.GRAY + " | Couche extérieure : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", outerPixels));
+        sender.sendMessage(ChatColor.GRAY + "Format : "
+                + (layout.isLegacy() ? "ancien 64x32" : "moderne 64x64"));
+        sender.sendMessage(ChatColor.GRAY + "Pixels associés au modèle : " + ChatColor.WHITE
+                + String.format(Locale.ROOT, "%,d", mappedPixels.size()));
+        sender.sendMessage(ChatColor.GRAY + "Couche principale : " + ChatColor.WHITE
+                + String.format(Locale.ROOT, "%,d", basePixels)
+                + ChatColor.GRAY + " | Couche extérieure : " + ChatColor.WHITE
+                + String.format(Locale.ROOT, "%,d", outerPixels));
         sender.sendMessage(ChatColor.GRAY + "Modèle : " + ChatColor.WHITE
-                + (legacy ? "ancien modèle" : slimArms ? "Alex (bras fins)" : "Steve (bras classiques)"));
-        sender.sendMessage(ChatColor.YELLOW + "Le rendu 3D reste à implémenter.");
+                + (layout.isLegacy() ? "ancien modèle" : layout.slimArms() ? "Alex (bras fins)" : "Steve (bras classiques)"));
     }
 }
