@@ -47,11 +47,6 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        String packUrl = getConfig().getString("resource-pack-url", "").trim();
-        if (!packUrl.isEmpty()) {
-            Bukkit.getScheduler().runTaskLater(this,
-                    () -> event.getPlayer().setResourcePack(packUrl), 20L);
-        }
         Bukkit.getScheduler().runTask(this, () -> renderer.updateViewer(
                 event.getPlayer(),
                 getConfig().getBoolean("renderer.hide-original-player", true)));
@@ -278,9 +273,6 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
 
     private void renderSkin(CommandSender sender, Player target, SkinModelLayout layout,
                             java.util.List<SkinModelLayout.FacePixel> pixels) {
-        String packUrl = getConfig().getString("resource-pack-url", "").trim();
-        if (!packUrl.isEmpty()) sendResourcePack(sender);
-
         int maximumPixels = Math.max(1, getConfig().getInt("renderer.maximum-pixels", 1400));
         try {
             int count = renderer.render(target, layout, pixels, maximumPixels,
@@ -290,10 +282,6 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             sender.sendMessage(ChatColor.GRAY + "Le joueur original est "
                     + (getConfig().getBoolean("renderer.hide-original-player", true) ? "masqué" : "visible")
                     + " pour les autres joueurs.");
-            if (packUrl.isEmpty()) {
-                sender.sendMessage(ChatColor.YELLOW + "Resource pack non configuré : ajoute son URL dans config.yml "
-                        + "et utilise /skindeep pack.");
-            }
         } catch (IllegalArgumentException exception) {
             sender.sendMessage(ChatColor.RED + exception.getMessage());
         } catch (RuntimeException exception) {
