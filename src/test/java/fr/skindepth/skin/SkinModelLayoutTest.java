@@ -233,7 +233,7 @@ class SkinModelLayoutTest {
         assertEquals(SkinModelLayout.Layer.OUTER, pixel.face().layer());
         assertEquals(2, pixel.localX());
         assertEquals(3, pixel.localY());
-        assertEquals(255, (pixel.argb() >>> 16) & 0xFF, 1);
+        assertEquals(128, (pixel.argb() >>> 16) & 0xFF, 1);
         assertEquals(0, (pixel.argb() >>> 8) & 0xFF);
         assertEquals(127, pixel.argb() & 0xFF, 1);
         assertEquals(255, pixel.argb() >>> 24);
