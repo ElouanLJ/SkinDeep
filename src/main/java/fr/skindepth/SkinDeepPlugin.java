@@ -4,10 +4,6 @@ import fr.skindepth.skin.SkinDeepRenderer;
 import fr.skindepth.skin.SkinModelLayout;
 import fr.skindepth.skin.SkinTexture;
 import fr.skindepth.skin.SkinTextureLoader;
-import net.lax1dude.eaglercraft.backend.server.api.bukkit.EaglerXServerAPI;
-import net.lax1dude.eaglercraft.backend.server.api.IEaglerPlayer;
-import net.lax1dude.eaglercraft.backend.server.api.skins.EnumSkinModel;
-import net.lax1dude.eaglercraft.backend.server.api.skins.IEaglerPlayerSkin;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
@@ -36,9 +32,9 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
         renderer = new SkinDeepRenderer(this);
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("SkinDeep " + getPluginMeta().getVersion() + " enabled.");
-        if (Bukkit.getPluginManager().isPluginEnabled(EaglerXServerAPI.PLUGIN_NAME)) {
-            getLogger().info("Intégration EaglercraftXServer détectée : récupération des skins Eagler activée.");
-        }
+        getLogger().info(isEaglerApiAvailable()
+                ? "API Eaglercraft détectée : lecture directe des skins activée."
+                : "API Eaglercraft absente : utilisation des textures exposées par Bukkit.");
         if (getCommand("skindeep") != null) getCommand("skindeep").setExecutor(this::handleCommand);
     }
 
@@ -116,33 +112,19 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
     private void loadSkin(CommandSender sender, Player target, boolean render) {
         String targetName = target.getName();
 
-        if (Bukkit.getPluginManager().isPluginEnabled(EaglerXServerAPI.PLUGIN_NAME)) {
-            try {
-                IEaglerPlayer<Player> eaglerPlayer = EaglerXServerAPI.instance().getEaglerPlayer(target);
-                if (eaglerPlayer != null) {
-                    IEaglerPlayerSkin eaglerSkin = eaglerPlayer.getEaglerSkin().orNull();
-                    if (eaglerSkin != null && eaglerSkin.isSkinCustom()) {
-                        sender.sendMessage(ChatColor.YELLOW + "Lecture du skin Eaglercraft de " + targetName + "...");
-                        SkinTexture texture = SkinTexture.fromAbgr(eaglerSkin.getCustomSkinPixels_ABGR8_64x64());
-                        boolean slimArms = eaglerSkin.getCustomSkinModelId() == EnumSkinModel.ALEX;
-                        processSkin(sender, target, render, texture, slimArms);
-                        return;
-                    }
-                }
-            } catch (LinkageError | RuntimeException exception) {
-                getLogger().warning("API Eaglercraft indisponible pour " + targetName + " : " + exception.getMessage());
-            }
+        SkinTexture eaglerTexture = loadEaglerSkinReflectively(target);
+        if (eaglerTexture != null) {
+            sender.sendMessage(ChatColor.YELLOW + "Lecture du skin Eaglercraft de " + targetName + "...");
+            processSkin(sender, target, render, eaglerTexture, isEaglerSlimModel(target));
+            return;
         }
 
         PlayerTextures textures = target.getPlayerProfile().getTextures();
         URL skinUrl = textures.getSkin();
         if (skinUrl == null) {
             sender.sendMessage(ChatColor.RED + "Aucun skin accessible pour " + targetName + ".");
-            if (Bukkit.getPluginManager().isPluginEnabled(EaglerXServerAPI.PLUGIN_NAME)) {
-                sender.sendMessage(ChatColor.GRAY + "Le joueur Eaglercraft n'a pas fourni de skin personnalisé lisible par l'API.");
-            } else {
-                sender.sendMessage(ChatColor.GRAY + "Pour les skins Eaglercraft, EaglerXPaper avec son API est nécessaire.");
-            }
+            sender.sendMessage(ChatColor.GRAY + "Aucune texture n'est exposée par le profil Bukkit.");
+            sender.sendMessage(ChatColor.GRAY + "Pour lire un skin Eagler personnalisé, un pont serveur compatible doit exposer ses pixels.");
             return;
         }
 
@@ -168,6 +150,56 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
                     }
                     processSkin(sender, target, render, texture, slimArms);
                 }));
+    }
+
+
+    // L'intégration Eagler est réflexive : l'API reste facultative.
+    private boolean isEaglerApiAvailable() {
+        try {
+            Class.forName("net.lax1dude.eaglercraft.backend.server.api.bukkit.EaglerXServerAPI",
+                    false, getClass().getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError exception) {
+            return false;
+        }
+    }
+
+    private Object getEaglerSkinObject(Player target) throws ReflectiveOperationException {
+        ClassLoader loader = getClass().getClassLoader();
+        Class<?> apiClass = Class.forName(
+                "net.lax1dude.eaglercraft.backend.server.api.bukkit.EaglerXServerAPI", true, loader);
+        Object api = apiClass.getMethod("instance").invoke(null);
+        Object eaglerPlayer = apiClass.getMethod("getEaglerPlayer", Player.class).invoke(api, target);
+        if (eaglerPlayer == null) return null;
+        Object optionalSkin = eaglerPlayer.getClass().getMethod("getEaglerSkin").invoke(eaglerPlayer);
+        return optionalSkin == null ? null : optionalSkin.getClass().getMethod("orNull").invoke(optionalSkin);
+    }
+
+    private SkinTexture loadEaglerSkinReflectively(Player target) {
+        try {
+            Object skin = getEaglerSkinObject(target);
+            if (skin == null || !(boolean) skin.getClass().getMethod("isSkinCustom").invoke(skin)) return null;
+            byte[] pixels = (byte[]) skin.getClass()
+                    .getMethod("getCustomSkinPixels_ABGR8_64x64").invoke(skin);
+            return SkinTexture.fromAbgr(pixels);
+        } catch (ClassNotFoundException exception) {
+            return null;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
+            getLogger().warning("Lecture du skin Eagler impossible pour " + target.getName()
+                    + " : " + exception.getMessage());
+            return null;
+        }
+    }
+
+    private boolean isEaglerSlimModel(Player target) {
+        try {
+            Object skin = getEaglerSkinObject(target);
+            if (skin == null) return false;
+            Object model = skin.getClass().getMethod("getCustomSkinModelId").invoke(skin);
+            return model != null && "ALEX".equalsIgnoreCase(model.toString());
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
+            return false;
+        }
     }
 
     private void processSkin(CommandSender sender, Player target, boolean render,
