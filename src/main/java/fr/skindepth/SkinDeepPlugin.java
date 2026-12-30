@@ -170,9 +170,22 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
         PlayerTextures textures = target.getPlayerProfile().getTextures();
         URL skinUrl = textures.getSkin();
         if (skinUrl == null) {
-            sender.sendMessage(ChatColor.RED + "Aucun skin accessible pour " + targetName + ".");
-            sender.sendMessage(ChatColor.GRAY + "Aucune texture n'est exposée par le profil Bukkit.");
-            sender.sendMessage(ChatColor.GRAY + "Pour lire un skin Eagler personnalisé, un pont serveur compatible doit exposer ses pixels.");
+            sender.sendMessage(ChatColor.YELLOW + "Recherche automatique du skin public de " + targetName + "...");
+            textureLoader.loadByUsername(targetName).whenComplete((resolved, error) ->
+                    Bukkit.getScheduler().runTask(this, () -> {
+                        if (!isEnabled()) return;
+                        if (error != null) {
+                            Throwable cause = error instanceof CompletionException && error.getCause() != null
+                                    ? error.getCause() : error;
+                            getLogger().warning("Échec de la recherche du skin Minecraft pour " + targetName
+                                    + " : " + cause.getMessage());
+                            sender.sendMessage(ChatColor.RED + "Impossible de récupérer le skin de "
+                                    + targetName + " : " + cause.getMessage());
+                            sender.sendMessage(ChatColor.GRAY + "Le pseudo doit correspondre à un compte Minecraft Java public.");
+                            return;
+                        }
+                        processSkin(sender, target, render, resolved.texture(), resolved.slimArms());
+                    }));
             return;
         }
 
