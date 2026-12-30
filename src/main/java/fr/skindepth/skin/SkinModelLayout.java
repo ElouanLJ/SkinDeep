@@ -151,6 +151,19 @@ public final class SkinModelLayout {
     /** A visible texture texel located on one specific cuboid face. */
     public record FacePixel(FaceUv face, int localX, int localY, int argb) { }
 
+    /** Creates a complete blue test mannequin without reading any skin texture. */
+    public static List<FacePixel> solidBlueTestPixels(SkinModelLayout layout) {
+        List<FacePixel> pixels = new ArrayList<>();
+        for (FaceUv face : layout.faces(Layer.BASE)) {
+            for (int y = 0; y < face.height(); y++) {
+                for (int x = 0; x < face.width(); x++) {
+                    pixels.add(new FacePixel(face, x, y, 0xFF0000FF));
+                }
+            }
+        }
+        return List.copyOf(pixels);
+    }
+
     /**
      * Extracts all non-transparent texels and associates each one with its
      * model part, layer, face and position within that face.
