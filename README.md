@@ -36,7 +36,9 @@ The plugin JAR is generated in `build/libs/` and the client resource pack in `bu
 ## Commands
 
 - `/skindeep inspect [player]`: analyzes a connected player's skin.
-- `/skindeep render [player]`: creates the pixel-cube model.
+- `/skindeep render [player]`: creates the pixel-cube model from the player's Bukkit/Eagler skin when available.
+- `/skindeep renderurl <https-url> [player]`: creates the model from a directly accessible HTTPS PNG skin URL (64x64 or legacy 64x32). If player is omitted, the command sender must be a player.
+- `/skindeep inspecturl <https-url> [player]`: analyzes a PNG skin URL without rendering it.
 - `/skindeep clear [player]`: recomposes the voxel swarm in reverse order, then removes the rendered model.
 - `/skindeep pack`: sends the configured resource pack to all online players.
 
@@ -65,7 +67,7 @@ The plugin JAR is generated in `build/libs/` and the client resource pack in `bu
 - Partially transparent overlay texels are currently displayed as opaque colored cubes.
 - Each skin pixel is a separate display entity. Large numbers of simultaneously rendered players can therefore be expensive; use the configured cube limit and test server performance.
 - Exact appearance must still be verified in a real 1.21.11 client with the resource pack accepted.
-- On plain Paper, SkinDeep reads skins exposed through Bukkit player profiles. Reading custom Eaglercraft skins requires a compatible server-side bridge that exposes the skin pixels; that bridge is optional for plugin startup and for ordinary Bukkit-profile skins.
+- On plain Paper, SkinDeep reads skins exposed through Bukkit player profiles. Some Eaglercraft clients do not expose their custom skin to Bukkit; in that case, use `/skindeep renderurl <https-url> [player]` with a direct HTTPS link to a PNG skin (64x64 or legacy 64x32). The URL must not require authentication or redirect, and downloads are limited to 2 MiB. No EaglerXServer installation is required for this manual URL workflow.
 
 ## Development status
 
