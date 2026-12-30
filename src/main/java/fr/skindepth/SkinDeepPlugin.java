@@ -60,6 +60,8 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             sender.sendMessage(ChatColor.GOLD + "SkinDeep " + ChatColor.GRAY + getPluginMeta().getVersion());
             sender.sendMessage(ChatColor.YELLOW + "/skindeep inspect [joueur]" + ChatColor.GRAY + " - analyse un skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep render [joueur]" + ChatColor.GRAY + " - affiche les cubes du skin");
+            sender.sendMessage(ChatColor.YELLOW + "/skindeep renderurl <joueur> <url>" + ChatColor.GRAY + " - rendu depuis un lien de skin NameMC");
+            sender.sendMessage(ChatColor.YELLOW + "/skindeep inspecturl <joueur> <url>" + ChatColor.GRAY + " - analyse un lien de skin NameMC");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep testvoxels [joueur]" + ChatColor.GRAY + " - génère un mannequin entièrement bleu sans charger de skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep clear [joueur]" + ChatColor.GRAY + " - recompose le skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep pack" + ChatColor.GRAY + " - envoie le resource pack aux joueurs");
@@ -74,6 +76,30 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             case "render" -> {
                 Player target = findTarget(sender, args, 1);
                 if (target != null) loadSkin(sender, target, true);
+            }
+            case "renderurl", "inspecturl" -> {
+                if (args.length < 3) {
+                    sender.sendMessage(ChatColor.RED + "Usage : /skindeep " + args[0] + " <joueur> <url NameMC>");
+                    break;
+                }
+                Player target = Bukkit.getPlayerExact(args[1]);
+                if (target == null) {
+                    sender.sendMessage(ChatColor.RED + "Ce joueur n'est pas connecté.");
+                    break;
+                }
+                boolean render = args[0].equalsIgnoreCase("renderurl");
+                sender.sendMessage(ChatColor.YELLOW + "Téléchargement du skin depuis NameMC...");
+                textureLoader.loadByNameMcSkinUrl(args[2]).whenComplete((resolved, error) ->
+                        Bukkit.getScheduler().runTask(this, () -> {
+                            if (!isEnabled()) return;
+                            if (error != null) {
+                                Throwable cause = error instanceof CompletionException && error.getCause() != null
+                                        ? error.getCause() : error;
+                                sender.sendMessage(ChatColor.RED + "Échec NameMC : " + cause.getMessage());
+                                return;
+                            }
+                            processSkin(sender, target, render, resolved.texture(), resolved.slimArms());
+                        }));
             }
             case "testvoxels" -> {
                 Player target = findTarget(sender, args, 1);
