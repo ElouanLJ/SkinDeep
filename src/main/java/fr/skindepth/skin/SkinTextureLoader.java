@@ -58,6 +58,26 @@ public final class SkinTextureLoader {
         });
     }
 
+    /** Loads a skin from a NameMC skin-page URL without requesting the blocked profile page. */
+    public CompletableFuture<ResolvedSkin> loadByNameMcSkinUrl(String skinUrl) {
+        try {
+            URI uri = URI.create(skinUrl);
+            String host = uri.getHost();
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || (!"namemc.com".equalsIgnoreCase(host) && !"www.namemc.com".equalsIgnoreCase(host))) {
+                throw new IllegalArgumentException("Utilise une URL https://namemc.com/skin/...");
+            }
+            Matcher matcher = Pattern.compile("^/skin/([a-fA-F0-9]{16})/?$").matcher(uri.getPath());
+            if (!matcher.matches()) {
+                throw new IllegalArgumentException("Lien attendu : https://namemc.com/skin/IDENTIFIANT");
+            }
+            String imageUrl = "https://s.namemc.com/i/" + matcher.group(1).toLowerCase(java.util.Locale.ROOT) + ".png";
+            return loadPng(URI.create(imageUrl)).thenApply(texture -> new ResolvedSkin(texture, false));
+        } catch (IllegalArgumentException exception) {
+            return CompletableFuture.failedFuture(exception);
+        }
+    }
+
     private CompletableFuture<ResolvedSkin> downloadProfileSkin(String html, String rawSkinId) {
         String skinId = rawSkinId.toLowerCase(java.util.Locale.ROOT);
         boolean slim = SLIM_MODEL.matcher(html).find();
