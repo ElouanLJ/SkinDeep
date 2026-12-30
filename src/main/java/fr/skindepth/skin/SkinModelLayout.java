@@ -1,0 +1,100 @@
+package fr.skindepth.skin;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * UV map for the six cuboids of a Java Edition 64x64 player skin.
+ * Coordinates are measured in texels from the top-left corner.
+ */
+public final class SkinModelLayout {
+    public enum Part {
+        HEAD, BODY, RIGHT_ARM, LEFT_ARM, RIGHT_LEG, LEFT_LEG
+    }
+
+    public enum Layer {
+        BASE, OUTER
+    }
+
+    public enum Face {
+        TOP, BOTTOM, RIGHT, FRONT, LEFT, BACK
+    }
+
+    /** A rectangular UV region assigned to one cuboid face. */
+    public record FaceUv(Part part, Layer layer, Face face,
+                         int u, int v, int width, int height,
+                         float inflate) {
+        public FaceUv {
+            if (u < 0 || v < 0 || width <= 0 || height <= 0) {
+                throw new IllegalArgumentException("Invalid UV rectangle");
+            }
+        }
+    }
+
+    private final List<FaceUv> faces;
+    private final boolean slimArms;
+
+    private SkinModelLayout(List<FaceUv> faces, boolean slimArms) {
+        this.faces = List.copyOf(faces);
+        this.slimArms = slimArms;
+    }
+
+    /**
+     * Creates the standard modern 64x64 layout.
+     * Slim mode changes only the width and UV net of the arms.
+     */
+    public static SkinModelLayout modern(boolean slimArms) {
+        List<FaceUv> faces = new ArrayList<>();
+
+        addBox(faces, Part.HEAD, Layer.BASE, 0, 0, 8, 8, 8, 0.0f);
+        addBox(faces, Part.BODY, Layer.BASE, 16, 16, 8, 12, 4, 0.0f);
+        addBox(faces, Part.RIGHT_ARM, Layer.BASE, 40, 16, slimArms ? 3 : 4, 12, 4, 0.0f);
+        addBox(faces, Part.LEFT_ARM, Layer.BASE, 32, 48, slimArms ? 3 : 4, 12, 4, 0.0f);
+        addBox(faces, Part.RIGHT_LEG, Layer.BASE, 0, 16, 4, 12, 4, 0.0f);
+        addBox(faces, Part.LEFT_LEG, Layer.BASE, 16, 48, 4, 12, 4, 0.0f);
+
+        addBox(faces, Part.HEAD, Layer.OUTER, 32, 0, 8, 8, 8, 0.5f);
+        addBox(faces, Part.BODY, Layer.OUTER, 16, 32, 8, 12, 4, 0.25f);
+        addBox(faces, Part.RIGHT_ARM, Layer.OUTER, 40, 32, slimArms ? 3 : 4, 12, 4, 0.25f);
+        addBox(faces, Part.LEFT_ARM, Layer.OUTER, 48, 48, slimArms ? 3 : 4, 12, 4, 0.25f);
+        addBox(faces, Part.RIGHT_LEG, Layer.OUTER, 0, 32, 4, 12, 4, 0.25f);
+        addBox(faces, Part.LEFT_LEG, Layer.OUTER, 0, 48, 4, 12, 4, 0.25f);
+
+        return new SkinModelLayout(faces, slimArms);
+    }
+
+    private static void addBox(List<FaceUv> out, Part part, Layer layer,
+                               int x, int y, int width, int height, int depth,
+                               float inflate) {
+        // Unfolded cuboid: top, bottom, then right/front/left/back side by side.
+        add(out, part, layer, Face.TOP, x + depth, y, width, depth, inflate);
+        add(out, part, layer, Face.BOTTOM, x + depth + width, y, width, depth, inflate);
+        add(out, part, layer, Face.RIGHT, x, y + depth, depth, height, inflate);
+        add(out, part, layer, Face.FRONT, x + depth, y + depth, width, height, inflate);
+        add(out, part, layer, Face.LEFT, x + depth + width, y + depth, depth, height, inflate);
+        add(out, part, layer, Face.BACK, x + depth + width + depth, y + depth, width, height, inflate);
+    }
+
+    private static void add(List<FaceUv> out, Part part, Layer layer, Face face,
+                            int u, int v, int width, int height, float inflate) {
+        out.add(new FaceUv(part, layer, face, u, v, width, height, inflate));
+    }
+
+    public List<FaceUv> faces() {
+        return faces;
+    }
+
+    public boolean slimArms() {
+        return slimArms;
+    }
+
+    public List<FaceUv> faces(Part part, Layer layer) {
+        return faces.stream()
+                .filter(face -> face.part() == part && face.layer() == layer)
+                .toList();
+    }
+
+    public boolean hasOuterLayer() {
+        return true;
+    }
+}
