@@ -203,8 +203,10 @@ public final class SkinDeepRenderer {
         if (part == SkinModelLayout.Part.RIGHT_ARM || part == SkinModelLayout.Part.LEFT_ARM
                 || part == SkinModelLayout.Part.RIGHT_LEG || part == SkinModelLayout.Part.LEFT_LEG) {
             float pivotX = switch (part) {
-                case RIGHT_ARM, RIGHT_LEG -> -0.375f;
-                case LEFT_ARM, LEFT_LEG -> 0.375f;
+                case RIGHT_ARM -> -0.375f;
+                case LEFT_ARM -> 0.375f;
+                case RIGHT_LEG -> -0.125f;
+                case LEFT_LEG -> 0.125f;
                 default -> 0.0f;
             };
             float pivotY = (part == SkinModelLayout.Part.RIGHT_ARM
