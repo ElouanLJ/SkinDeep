@@ -27,15 +27,45 @@ class SkinModelLayoutTest {
     @Test
     void legacyLayoutContainsOnlyUvRectanglesInside64By32Texture() {
         SkinModelLayout layout = SkinModelLayout.legacy();
-        assertEquals(36, layout.faces().size());
+        assertEquals(42, layout.faces().size());
         assertTrue(layout.isLegacy());
-        assertFalse(layout.hasOuterLayer());
+        assertTrue(layout.hasOuterLayer());
+        assertEquals(6, layout.faces(SkinModelLayout.Part.HEAD, SkinModelLayout.Layer.OUTER).size());
+        assertTrue(layout.faces(SkinModelLayout.Part.BODY, SkinModelLayout.Layer.OUTER).isEmpty());
+        assertTrue(layout.faces(SkinModelLayout.Part.RIGHT_ARM, SkinModelLayout.Layer.OUTER).isEmpty());
+        assertTrue(layout.faces(SkinModelLayout.Part.LEFT_ARM, SkinModelLayout.Layer.OUTER).isEmpty());
+        assertTrue(layout.faces(SkinModelLayout.Part.RIGHT_LEG, SkinModelLayout.Layer.OUTER).isEmpty());
+        assertTrue(layout.faces(SkinModelLayout.Part.LEFT_LEG, SkinModelLayout.Layer.OUTER).isEmpty());
         for (SkinModelLayout.FaceUv face : layout.faces()) {
             assertTrue(face.u() + face.width() <= 64,
                     () -> "UV X outside texture: " + face);
             assertTrue(face.v() + face.height() <= 32,
                     () -> "UV Y outside texture: " + face);
         }
+    }
+
+
+    @Test
+    void legacyHatLayerMapsPixelsFromTheHeadOverlayRegion() {
+        BufferedImage image = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
+        SkinModelLayout layout = SkinModelLayout.legacy();
+        SkinModelLayout.FaceUv hatFront = layout.faces(
+                        SkinModelLayout.Part.HEAD, SkinModelLayout.Layer.OUTER)
+                .stream().filter(face -> face.face() == SkinModelLayout.Face.FRONT)
+                .findFirst().orElseThrow();
+
+        int expected = 0x8042A5F5;
+        image.setRGB(hatFront.u() + 2, hatFront.v() + 3, expected);
+
+        List<SkinModelLayout.FacePixel> pixels =
+                layout.mapVisiblePixels(new SkinTexture(image));
+
+        SkinModelLayout.FacePixel mapped = pixels.stream()
+                .filter(pixel -> pixel.face().equals(hatFront))
+                .findFirst().orElseThrow();
+        assertEquals(2, mapped.localX());
+        assertEquals(3, mapped.localY());
+        assertEquals(expected, mapped.argb());
     }
 
     @Test
