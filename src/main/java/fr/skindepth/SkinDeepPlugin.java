@@ -17,6 +17,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.profile.PlayerTextures;
 
 import java.awt.image.BufferedImage;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URL;
 import java.util.Locale;
