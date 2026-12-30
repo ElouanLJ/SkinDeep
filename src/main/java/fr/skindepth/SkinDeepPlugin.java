@@ -79,6 +79,10 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
                 Player target = findTarget(sender, args, 1);
                 if (target != null) loadSkin(sender, target, true);
             }
+            case "testvoxels" -> {
+                Player target = findTarget(sender, args, 1);
+                if (target != null) renderBlueTest(sender, target);
+            }
             case "inspecturl", "renderurl" -> {
                 if (args.length < 2 || args.length > 3) {
                     sender.sendMessage(ChatColor.RED + "Utilisation : /skindeep " + args[0].toLowerCase(Locale.ROOT)
@@ -286,6 +290,11 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
     private void renderSkin(CommandSender sender, Player target, SkinModelLayout layout,
                             java.util.List<SkinModelLayout.FacePixel> pixels) {
         int maximumPixels = Math.max(1, getConfig().getInt("renderer.maximum-pixels", 1400));
+        renderSkin(sender, target, layout, pixels, maximumPixels);
+    }
+
+    private void renderSkin(CommandSender sender, Player target, SkinModelLayout layout,
+                            java.util.List<SkinModelLayout.FacePixel> pixels, int maximumPixels) {
         try {
             int count = renderer.render(target, layout, pixels, maximumPixels,
                     getConfig().getBoolean("renderer.hide-original-player", true));
