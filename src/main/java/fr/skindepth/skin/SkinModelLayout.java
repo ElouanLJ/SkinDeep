@@ -49,7 +49,6 @@ public final class SkinModelLayout {
         List<FaceUv> faces = new ArrayList<>();
 
         addBox(faces, Part.HEAD, Layer.BASE, 0, 0, 8, 8, 8, 0.0f);
-        addBox(faces, Part.HEAD, Layer.OUTER, 32, 0, 8, 8, 8, 0.5f);
         addBox(faces, Part.BODY, Layer.BASE, 16, 16, 8, 12, 4, 0.0f);
         addBox(faces, Part.RIGHT_ARM, Layer.BASE, 40, 16, slimArms ? 3 : 4, 12, 4, 0.0f);
         addBox(faces, Part.LEFT_ARM, Layer.BASE, 32, 48, slimArms ? 3 : 4, 12, 4, 0.0f);
@@ -73,6 +72,7 @@ public final class SkinModelLayout {
     public static SkinModelLayout legacy() {
         List<FaceUv> faces = new ArrayList<>();
         addBox(faces, Part.HEAD, Layer.BASE, 0, 0, 8, 8, 8, 0.0f);
+        addBox(faces, Part.HEAD, Layer.OUTER, 32, 0, 8, 8, 8, 0.5f);
         addBox(faces, Part.BODY, Layer.BASE, 16, 16, 8, 12, 4, 0.0f);
         addBox(faces, Part.RIGHT_ARM, Layer.BASE, 40, 16, 4, 12, 4, 0.0f);
         addBox(faces, Part.RIGHT_LEG, Layer.BASE, 0, 16, 4, 12, 4, 0.0f);
