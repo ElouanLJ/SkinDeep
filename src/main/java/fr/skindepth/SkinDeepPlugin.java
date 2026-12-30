@@ -52,9 +52,9 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             Bukkit.getScheduler().runTaskLater(this,
                     () -> event.getPlayer().setResourcePack(packUrl), 20L);
         }
-        if (getConfig().getBoolean("renderer.hide-original-player", true)) {
-            Bukkit.getScheduler().runTask(this, () -> renderer.hideRenderedTargetsFrom(event.getPlayer()));
-        }
+        Bukkit.getScheduler().runTask(this, () -> renderer.updateViewer(
+                event.getPlayer(),
+                getConfig().getBoolean("renderer.hide-original-player", true)));
     }
 
     @EventHandler
