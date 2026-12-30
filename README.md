@@ -38,6 +38,10 @@ GitHub Actions builds both files and uploads them together as a workflow artifac
 - Sneaking bends the body and lowers the model; the head follows the player's look pitch.
 - Swimming uses a horizontal body pose with alternating limb strokes.
 - Elytra flight uses a horizontal pose with the arms spread.
+- Rendering now starts with a progressive disassembly wave from the feet upward: each voxel expands from the center of the player and grows to its skin position.
+- A tiny deterministic offset separates individual voxels so the skin reads as a loose swarm rather than a perfectly solid shell.
+- During sprinting, a small randomized portion of the voxels trails behind the player's movement.
+- Upward movement stretches the swarm vertically to suggest the body catching up during a jump.
 - The maximum number of cubes is configurable with `renderer.maximum-pixels` in `plugins/SkinDeep/config.yml` (default: 1400).
 
 ### Resource pack setup
