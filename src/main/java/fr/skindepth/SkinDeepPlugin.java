@@ -79,8 +79,13 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             case "clear" -> {
                 Player target = findTarget(sender, args, 1);
                 if (target != null) {
-                    renderer.clear(target.getUniqueId());
-                    sender.sendMessage(ChatColor.GREEN + "Rendu SkinDeep retiré pour " + target.getName() + ".");
+                    if (renderer.reassemble(target.getUniqueId())) {
+                        sender.sendMessage(ChatColor.GREEN + "Recomposition du skin de "
+                                + target.getName() + "...");
+                    } else {
+                        sender.sendMessage(ChatColor.YELLOW + "Aucun rendu actif pour "
+                                + target.getName() + ".");
+                    }
                 }
             }
             case "pack" -> sendResourcePack(sender);
