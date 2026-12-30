@@ -209,6 +209,36 @@ class SkinModelLayoutTest {
         assertEquals(0.5f / 16.0f, outer.z() - base.z(), 0.0001f);
     }
 
+    @Test
+    void translucentOuterLayerIsCompositedOverBaseAndDoesNotDuplicateVoxel() {
+        BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        SkinModelLayout layout = SkinModelLayout.modern(false);
+        SkinModelLayout.FaceUv baseFront = layout.faces(
+                        SkinModelLayout.Part.HEAD, SkinModelLayout.Layer.BASE)
+                .stream().filter(face -> face.face() == SkinModelLayout.Face.FRONT)
+                .findFirst().orElseThrow();
+        SkinModelLayout.FaceUv outerFront = layout.faces(
+                        SkinModelLayout.Part.HEAD, SkinModelLayout.Layer.OUTER)
+                .stream().filter(face -> face.face() == SkinModelLayout.Face.FRONT)
+                .findFirst().orElseThrow();
+
+        image.setRGB(baseFront.u() + 2, baseFront.v() + 3, 0xFF0000FF);
+        image.setRGB(outerFront.u() + 2, outerFront.v() + 3, 0x80FF0000);
+
+        List<SkinModelLayout.FacePixel> pixels =
+                layout.mapVisiblePixels(new SkinTexture(image));
+
+        assertEquals(1, pixels.size());
+        SkinModelLayout.FacePixel pixel = pixels.getFirst();
+        assertEquals(SkinModelLayout.Layer.OUTER, pixel.face().layer());
+        assertEquals(2, pixel.localX());
+        assertEquals(3, pixel.localY());
+        assertEquals(255, (pixel.argb() >>> 16) & 0xFF, 1);
+        assertEquals(0, (pixel.argb() >>> 8) & 0xFF);
+        assertEquals(127, pixel.argb() & 0xFF, 1);
+        assertEquals(255, pixel.argb() >>> 24);
+    }
+
     private static SkinModelLayout.FacePixel findPixel(
             List<SkinModelLayout.FacePixel> pixels, SkinModelLayout.Part part) {
         return pixels.stream()
