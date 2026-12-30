@@ -67,12 +67,15 @@ public final class SkinDeepRenderer {
                 float jitterY = (noise(pixelSeed + 0x632BE59BD9B4E019L) - 0.5f) * 0.012f;
                 float jitterZ = (noise(pixelSeed + 0x94D049BB133111EBL) - 0.5f) * 0.012f;
                 float trailWeight = noise(pixelSeed + 0xD1B54A32D192ED03L);
-                float activationDelay = Math.max(0.0f, Math.min(2.0f, local.y)) * 8.0f;
+                // Randomized per-voxel timing avoids a rigid top-to-bottom reveal.
+                float activationDelay = noise(pixelSeed + 0xA0761D6478BD642FL) * 12.0f;
                 Location location = worldLocation(origin,
                         new Vector3f(0.0f, 0.9f, 0.0f), origin.getYaw());
                 ItemDisplay display = world.spawn(location, ItemDisplay.class);
                 display.setItemStack(itemFor(pixel.argb()));
                 display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                // The owner should not see the floating voxel entities around their own camera.
+                target.hideEntity(plugin, display);
                 display.setTransformation(pixelTransform(0.0f));
                 display.setInterpolationDuration(0);
                 display.setTeleportDuration(2);
@@ -97,8 +100,9 @@ public final class SkinDeepRenderer {
         RenderedModel model = new RenderedModel(target.getUniqueId(), displays,
                 origin.getWorld().getUID(), origin.clone(), origin.getYaw());
         if (hideOriginalPlayer) {
+            // Hide the vanilla player entity from every client, including its owner.
+            // The voxel ItemDisplays are separately hidden from the owner above.
             for (Player viewer : Bukkit.getOnlinePlayers()) {
-                if (viewer.equals(target)) continue;
                 viewer.hidePlayer(plugin, target);
                 model.hiddenViewerIds.add(viewer.getUniqueId());
             }
