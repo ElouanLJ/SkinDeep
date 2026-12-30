@@ -62,6 +62,7 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             sender.sendMessage(ChatColor.GOLD + "SkinDeep " + ChatColor.GRAY + getPluginMeta().getVersion());
             sender.sendMessage(ChatColor.YELLOW + "/skindeep inspect [joueur]" + ChatColor.GRAY + " - analyse un skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep render [joueur]" + ChatColor.GRAY + " - affiche les cubes du skin");
+            sender.sendMessage(ChatColor.YELLOW + "/skindeep testvoxels [joueur]" + ChatColor.GRAY + " - génère un mannequin entièrement bleu sans charger de skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep inspecturl <url-https> [joueur]" + ChatColor.GRAY + " - analyse un skin depuis une URL PNG");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep renderurl <url-https> [joueur]" + ChatColor.GRAY + " - affiche un skin depuis une URL PNG");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep clear [joueur]" + ChatColor.GRAY + " - recompose le skin");
@@ -256,6 +257,17 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
         } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
             return false;
         }
+    }
+
+    private void renderBlueTest(CommandSender sender, Player target) {
+        // This path deliberately bypasses Bukkit profiles, Eagler APIs and Mojang skin lookup.
+        SkinModelLayout layout = SkinModelLayout.modern(false);
+        var pixels = SkinModelLayout.solidBlueTestPixels(layout);
+        int maximumPixels = Math.max(
+                getConfig().getInt("renderer.maximum-pixels", 1400), pixels.size());
+        renderSkin(sender, target, layout, pixels, maximumPixels);
+        sender.sendMessage(ChatColor.AQUA
+                + "Mode test : mannequin bleu généré sans récupérer ni analyser de skin.");
     }
 
     private void processSkin(CommandSender sender, Player target, boolean render,
