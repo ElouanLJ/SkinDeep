@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 public final class SkinTextureLoader {
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final Pattern SKIN_ID = Pattern.compile(
-            "(?:/skin/|[?&]skin=|/texture/|texture\\.namemc\\.com/[a-fA-F0-9]{2}/[a-fA-F0-9]{2}/)"
+            "(?:/skin/|[?&](?:skin|id)=|/texture/|s\\.namemc\\.com/i/|texture\\.namemc\\.com/[a-fA-F0-9]{2}/[a-fA-F0-9]{2}/)"
                     + "([a-fA-F0-9]{16})(?:\\.png)?",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern SLIM_MODEL = Pattern.compile(
