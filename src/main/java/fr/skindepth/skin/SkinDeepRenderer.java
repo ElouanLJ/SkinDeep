@@ -311,8 +311,9 @@ public final class SkinDeepRenderer {
         if (part == SkinModelLayout.Part.RIGHT_ARM || part == SkinModelLayout.Part.LEFT_ARM
                 || part == SkinModelLayout.Part.RIGHT_LEG || part == SkinModelLayout.Part.LEFT_LEG) {
             float pivotX = switch (part) {
-                case RIGHT_ARM -> -0.375f;
-                case LEFT_ARM -> 0.375f;
+                // Arms rotate around the shoulder, at the outer edge of the torso.
+                case RIGHT_ARM -> -0.25f;
+                case LEFT_ARM -> 0.25f;
                 case RIGHT_LEG -> -0.125f;
                 case LEFT_LEG -> 0.125f;
                 default -> 0.0f;
@@ -431,11 +432,11 @@ public final class SkinDeepRenderer {
             case HEAD -> centerY = 1.75f;
             case BODY -> centerY = 1.125f;
             case RIGHT_ARM -> {
-                centerX = -0.375f;
+                centerX = -(0.25f + halfWidth * PIXEL);
                 centerY = 1.125f;
             }
             case LEFT_ARM -> {
-                centerX = 0.375f;
+                centerX = 0.25f + halfWidth * PIXEL;
                 centerY = 1.125f;
             }
             case RIGHT_LEG -> {
