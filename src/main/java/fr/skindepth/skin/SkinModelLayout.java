@@ -82,7 +82,19 @@ public final class SkinModelLayout {
 
     private static void addMirroredBox(List<FaceUv> out, Part part,
                                        int x, int y, int width, int height, int depth) {
-        addBox(out, part, Layer.BASE, x, y, width, height, depth, 0.0f, true);
+        List<FaceUv> sourceFaces = new ArrayList<>();
+        addBox(sourceFaces, part, Layer.BASE, x, y, width, height, depth, 0.0f);
+
+        for (FaceUv source : sourceFaces) {
+            Face mirroredFace = switch (source.face()) {
+                case RIGHT -> Face.LEFT;
+                case LEFT -> Face.RIGHT;
+                default -> source.face();
+            };
+            out.add(new FaceUv(part, Layer.BASE, mirroredFace,
+                    source.u(), source.v(), source.width(), source.height(),
+                    source.inflate(), true));
+        }
     }
 
     private static void addBox(List<FaceUv> out, Part part, Layer layer,
