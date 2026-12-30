@@ -7,7 +7,7 @@ A standalone Paper plugin inspired by the pixel-based transformations of the Ski
 - Minecraft server: Paper 1.21.11
 - Java: 21
 - Build: Gradle
-- Runtime dependencies: none in the initial prototype
+- Runtime dependencies: none
 
 ## Build
 
@@ -17,20 +17,28 @@ gradle clean build
 
 The plugin JAR is generated in `build/libs/`.
 
-GitHub Actions also builds the project on pushes and pull requests to `main`, and uploads the JAR as a workflow artifact.
+GitHub Actions builds the project on pushes and pull requests to `main`, then uploads the JAR as a workflow artifact.
 
-## Current status
+## Current implementation
 
-This repository currently contains the initial plugin scaffold only. The skin-pixel renderer and transformations are **not implemented yet**. The first development milestone is to retrieve a player's skin texture, map the visible skin pixels to 3D display elements, and verify that other players can see the same result.
+- Reads the skin URL and skin model from a connected player's Paper profile.
+- Downloads and validates PNG skin textures (64×64 modern or 64×32 legacy).
+- Extracts non-transparent texels and maps them to the six faces of the player model.
+- Supports classic (Steve) and slim (Alex) arm layouts for modern skins.
+- Supports the legacy 64×32 layout, including mirrored left limbs.
+- Keeps base and outer skin layers separate in the mapped pixel data.
+- `/skindeep inspect [joueur]` reports the texture format, model, and mapped pixel counts.
 
-## Development roadmap
+## Current limitations
 
-1. Skin texture retrieval and caching.
-2. Player-model mapping (Steve/Alex, base layer and overlay layer).
-3. Pixel-to-3D renderer and viewer synchronization.
-4. Disassembly and reassembly animation.
-5. Further transformations and performance work.
+The 3D renderer, animation, and player-visible synchronization are not implemented yet.
 
-## Compatibility note
+A normal Paper plugin cannot simply assign an arbitrary RGB skin texture to each vanilla display entity. Display entities use Minecraft client-side item or block models and textures; their tint options do not provide a general per-pixel replacement for a player's skin. The rendering approach must solve both exact texture colors and visibility to every player before it can be considered complete.
 
-A server-only Paper plugin cannot replace the vanilla player model with arbitrary client-side geometry directly. The renderer will therefore need to use Minecraft display entities or carefully managed packets. The implementation must be benchmarked with multiple viewers before claiming visual or performance parity with the original mod.
+## Roadmap
+
+1. Validate model UV mapping against reference skins, including legacy and slim models.
+2. Select a rendering architecture that can preserve arbitrary skin colors.
+3. Implement pixel geometry, movement, and synchronization.
+4. Add disassembly and reassembly animations.
+5. Benchmark entity count and update cost with multiple viewers.
