@@ -189,15 +189,14 @@ public final class SkinDeepRenderer {
         }
         float swing = swimming
                 ? (float) Math.sin(model.animationPhase) * 0.78f * Math.max(0.35f, intensity)
-                : gliding ? 0.0f
+                : gliding || sneaking ? 0.0f
                 : (float) Math.sin(model.animationPhase) * 0.68f * intensity
-                    * (sprinting ? 1.25f : 1.0f) * (sneaking ? 0.3f : 1.0f);
-        float bodyPitch = swimming || gliding ? (float) (Math.PI / 2.0)
-                : sneaking ? 0.5f : 0.0f;
+                    * (sprinting ? 1.25f : 1.0f);
+        float bodyPitch = swimming || gliding ? (float) (Math.PI / 2.0) : 0.0f;
         float bodyPivotY = swimming || gliding ? 0.4f : 1.5f;
-        float headPitch = (float) Math.toRadians(current.getPitch());
+        float headPitch = sneaking ? 0.0f : (float) Math.toRadians(current.getPitch());
         headPitch = Math.max(-1.2f, Math.min(1.2f, headPitch));
-        Pose pose = new Pose(bodyPitch, headPitch, swing, sneaking ? -0.16f : 0.0f,
+        Pose pose = new Pose(bodyPitch, headPitch, swing, 0.0f,
                 bodyPivotY, swimming, gliding);
         boolean moved = !model.lastOrigin.getWorld().equals(current.getWorld())
                 || model.lastOrigin.distanceSquared(current) >= 0.0004
@@ -213,7 +212,14 @@ public final class SkinDeepRenderer {
         }
         boolean activating = model.reassembling
                 ? model.activationTicks > 0.0f : model.activationTicks < 32.0f;
-        boolean animated = activating || model.lastPose == null
+        float previousCompactBlend = model.compactBlend;
+        float compactTarget = sneaking ? 1.0f : 0.0f;
+        model.compactBlend += (compactTarget - model.compactBlend) * 0.24f;
+        if (Math.abs(compactTarget - model.compactBlend) < 0.015f) {
+            model.compactBlend = compactTarget;
+        }
+        boolean compactAnimating = Math.abs(previousCompactBlend - model.compactBlend) > 0.001f;
+        boolean animated = activating || compactAnimating || model.lastPose == null
                 || !model.lastPose.approximatelyEquals(pose);
         if (!moved && !animated) return;
 
@@ -247,13 +253,19 @@ public final class SkinDeepRenderer {
                             * ((pixelDisplay.trailWeight() - 0.72f) / 0.28f);
                     animatedPosition.add(-localVelocityX * trail, 0.0f, -localVelocityZ * trail);
                 }
-                if (jumpStretch > 0.0f) {
+                if (jumpStretch > 0.0f && model.compactBlend < 0.99f) {
                     animatedPosition.y = 1.0f
                             + (animatedPosition.y - 1.0f) * (1.0f + jumpStretch);
                 }
 
-                Vector3f compactPosition = new Vector3f(0.0f, 0.9f, 0.0f);
-                Vector3f swarmPosition = compactPosition.lerp(animatedPosition, progress);
+                Vector3f compactShape = new Vector3f(
+                        animatedPosition.x * 1.25f,
+                        0.5f + (animatedPosition.y - 0.9f) * 0.53f,
+                        animatedPosition.z * 1.25f);
+                animatedPosition.lerp(compactShape, model.compactBlend);
+
+                Vector3f activationCenter = new Vector3f(0.0f, 0.9f, 0.0f);
+                Vector3f swarmPosition = activationCenter.lerp(animatedPosition, progress);
                 display.teleport(worldLocation(renderOrigin, swarmPosition, yaw));
             }
         }
@@ -475,6 +487,7 @@ public final class SkinDeepRenderer {
         private float lastYaw;
         private float animationPhase;
         private float activationTicks;
+        private float compactBlend;
         private boolean reassembling;
         private Pose lastPose;
         private BukkitTask task;
