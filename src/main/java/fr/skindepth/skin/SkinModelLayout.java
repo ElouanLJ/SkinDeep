@@ -97,4 +97,31 @@ public final class SkinModelLayout {
     public boolean hasOuterLayer() {
         return true;
     }
+
+    /** A visible texture texel located on one specific cuboid face. */
+    public record FacePixel(FaceUv face, int localX, int localY, int argb) { }
+
+    /**
+     * Extracts all non-transparent texels and associates each one with its
+     * model part, layer, face and position within that face.
+     */
+    public List<FacePixel> mapVisiblePixels(SkinTexture texture) {
+        if (texture.width() != 64 || texture.height() != 64) {
+            throw new IllegalArgumentException("The modern model layout requires a 64x64 skin");
+        }
+
+        List<FacePixel> mapped = new ArrayList<>();
+        for (FaceUv face : faces) {
+            for (int y = 0; y < face.height(); y++) {
+                for (int x = 0; x < face.width(); x++) {
+                    int argb = texture.argbAt(face.u() + x, face.v() + y);
+                    if (((argb >>> 24) & 0xFF) != 0) {
+                        mapped.add(new FacePixel(face, x, y, argb));
+                    }
+                }
+            }
+        }
+        return List.copyOf(mapped);
+    }
+
 }
