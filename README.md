@@ -24,7 +24,7 @@ GitHub Actions builds both files and uploads them together as a workflow artifac
 
 - `/skindeep inspect [player]`: analyzes a connected player's skin.
 - `/skindeep render [player]`: creates the pixel-cube model.
-- `/skindeep clear [player]`: removes that player's rendered model.
+- `/skindeep clear [player]`: recomposes the voxel swarm in reverse order, then removes the rendered model.
 - `/skindeep pack`: sends the configured resource pack to all online players.
 
 ## Renderer prototype
