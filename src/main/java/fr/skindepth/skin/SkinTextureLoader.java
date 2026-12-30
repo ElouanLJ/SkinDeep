@@ -42,32 +42,26 @@ public final class SkinTextureLoader {
                     new IllegalArgumentException("Pseudo Minecraft invalide."));
         }
 
-        URI profileUri = URI.create("https://namemc.com/minecraft-skins/profile/" + username);
-        return getText(profileUri, 2 * 1024 * 1024).thenCompose(html -> {
+        URI profileUri = URI.create("https://namemc.com/profile/" + username);
+        URI skinsUri = URI.create("https://namemc.com/minecraft-skins/profile/" + username);
+        return getText(profileUri, 2 * 1024 * 1024).handle((html, error) -> {
+            if (error == null) return CompletableFuture.completedFuture(html);
+            return getText(skinsUri, 2 * 1024 * 1024);
+        }).thenCompose(result -> result).thenCompose(html -> {
             Matcher idMatcher = SKIN_ID.matcher(html);
-            if (idMatcher.find()) return downloadProfileSkin(html, idMatcher.group(1));
-
-            // NameMC profile URLs sometimes use a numeric disambiguation suffix.
-            URI suffixedProfileUri = URI.create("https://namemc.com/minecraft-skins/profile/" + username + ".1");
-            return getText(suffixedProfileUri, 2 * 1024 * 1024).thenCompose(suffixedHtml -> {
-                Matcher suffixedMatcher = SKIN_ID.matcher(suffixedHtml);
-                if (!suffixedMatcher.find()) {
-                    return CompletableFuture.failedFuture(new IllegalStateException(
-                            "NameMC n'a affiché aucun identifiant de skin pour " + username
-                                    + ". Vérifie que le profil existe et qu'un skin y est visible."));
-                }
-                return downloadProfileSkin(suffixedHtml, suffixedMatcher.group(1));
-            });
+            if (!idMatcher.find()) {
+                return CompletableFuture.failedFuture(new IllegalStateException(
+                        "NameMC n'a affiché aucun identifiant de skin pour " + username
+                                + ". Vérifie que le profil existe et qu'un skin y est visible."));
+            }
+            return downloadProfileSkin(html, idMatcher.group(1));
         });
     }
 
     private CompletableFuture<ResolvedSkin> downloadProfileSkin(String html, String rawSkinId) {
         String skinId = rawSkinId.toLowerCase(java.util.Locale.ROOT);
         boolean slim = SLIM_MODEL.matcher(html).find();
-        String textureUrl = "https://texture.namemc.com/"
-                + skinId.substring(0, 2) + "/"
-                + skinId.substring(2, 4) + "/"
-                + skinId + ".png";
+        String textureUrl = "https://s.namemc.com/i/" + skinId + ".png";
         return loadPng(URI.create(textureUrl))
                 .thenApply(texture -> new ResolvedSkin(texture, slim));
     }
