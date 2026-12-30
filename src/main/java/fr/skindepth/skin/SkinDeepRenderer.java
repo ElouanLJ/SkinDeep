@@ -73,7 +73,7 @@ public final class SkinDeepRenderer {
                 display.setGravity(false);
                 display.setInvulnerable(true);
                 display.setPersistent(false);
-                displays.add(new PixelDisplay(display.getUniqueId(), local));
+                displays.add(new PixelDisplay(display.getUniqueId(), local, pixel.face().part()));
             }
         } catch (RuntimeException exception) {
             for (PixelDisplay pixelDisplay : displays) {
@@ -147,20 +147,60 @@ public final class SkinDeepRenderer {
             return;
         }
         float yaw = current.getYaw();
-        if (model.lastOrigin.getWorld().equals(current.getWorld())
-                && model.lastOrigin.distanceSquared(current) < 0.0004
-                && Math.abs(angleDifference(model.lastYaw, yaw)) < 0.5f) {
-            return;
+        org.bukkit.util.Vector velocity = target.getVelocity();
+        double horizontalSpeed = Math.sqrt(velocity.getX() * velocity.getX()
+                + velocity.getZ() * velocity.getZ());
+        float intensity = target.isOnGround()
+                ? (float) Math.min(1.0, horizontalSpeed / 0.22)
+                : 0.0f;
+        if (intensity > 0.03f) {
+            model.animationPhase += 0.35f + (float) horizontalSpeed * 0.5f;
         }
+        float swing = (float) Math.sin(model.animationPhase) * 0.68f * intensity;
+        boolean moved = !model.lastOrigin.getWorld().equals(current.getWorld())
+                || model.lastOrigin.distanceSquared(current) >= 0.0004
+                || Math.abs(angleDifference(model.lastYaw, yaw)) >= 0.5f;
+        boolean animated = Math.abs(swing - model.lastSwing) >= 0.01f;
+        if (!moved && !animated) return;
 
         for (PixelDisplay pixelDisplay : model.displays) {
             var entity = Bukkit.getEntity(pixelDisplay.entityId());
             if (entity instanceof ItemDisplay display && display.isValid()) {
-                display.teleport(worldLocation(current, pixelDisplay.localPosition(), yaw));
+                Vector3f animatedPosition = animateLimb(
+                        pixelDisplay.localPosition(), pixelDisplay.part(), swing);
+                display.teleport(worldLocation(current, animatedPosition, yaw));
             }
         }
         model.lastOrigin = current.clone();
         model.lastYaw = yaw;
+        model.lastSwing = swing;
+    }
+
+    private static Vector3f animateLimb(Vector3f position,
+                                        SkinModelLayout.Part part, float swing) {
+        float angle = switch (part) {
+            case RIGHT_ARM, LEFT_LEG -> swing;
+            case LEFT_ARM, RIGHT_LEG -> -swing;
+            default -> 0.0f;
+        };
+        if (angle == 0.0f) return position;
+
+        float pivotX;
+        float pivotY;
+        switch (part) {
+            case RIGHT_ARM -> { pivotX = -0.375f; pivotY = 1.5f; }
+            case LEFT_ARM -> { pivotX = 0.375f; pivotY = 1.5f; }
+            case RIGHT_LEG -> { pivotX = -0.125f; pivotY = 0.75f; }
+            case LEFT_LEG -> { pivotX = 0.125f; pivotY = 0.75f; }
+            default -> { return position; }
+        }
+
+        float dy = position.y - pivotY;
+        float dz = position.z;
+        float cos = (float) Math.cos(angle);
+        float sin = (float) Math.sin(angle);
+        return new Vector3f(position.x, pivotY + dy * cos - dz * sin,
+                dy * sin + dz * cos);
     }
 
     private ItemStack itemFor(int argb) {
@@ -276,7 +316,8 @@ public final class SkinDeepRenderer {
     }
 
     private record Dimensions(float width, float height, float depth) { }
-    private record PixelDisplay(UUID entityId, Vector3f localPosition) { }
+    private record PixelDisplay(UUID entityId, Vector3f localPosition,
+                                SkinModelLayout.Part part) { }
 
     private static final class RenderedModel {
         private final UUID playerId;
@@ -284,6 +325,8 @@ public final class SkinDeepRenderer {
         private final UUID worldId;
         private Location lastOrigin;
         private float lastYaw;
+        private float animationPhase;
+        private float lastSwing;
         private BukkitTask task;
         private final java.util.Set<UUID> hiddenViewerIds = new java.util.HashSet<>();
 
