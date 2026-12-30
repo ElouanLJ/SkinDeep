@@ -5,6 +5,7 @@ import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -18,7 +19,7 @@ public final class SkinTextureLoader {
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
-            .followRedirects(HttpClient.Redirect.NORMAL)
+            .followRedirects(HttpClient.Redirect.NEVER)
             .build();
 
     public CompletableFuture<SkinTexture> load(URI skinUri) {
@@ -28,19 +29,19 @@ public final class SkinTextureLoader {
                 .GET()
                 .build();
 
-        return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray())
+        return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream())
                 .thenApply(response -> {
-                    if (response.statusCode() != 200) {
-                        throw new IllegalStateException("Le serveur de skin a répondu HTTP " + response.statusCode());
-                    }
-                    byte[] bytes = response.body();
-                    if (bytes.length == 0 || bytes.length > MAX_BYTES) {
-                        throw new IllegalStateException("Taille de texture invalide.");
-                    }
-                    try {
+                    try (InputStream body = response.body()) {
+                        if (response.statusCode() != 200) {
+                            throw new IllegalStateException("Le serveur de skin a répondu HTTP " + response.statusCode());
+                        }
+                        byte[] bytes = body.readNBytes(MAX_BYTES + 1);
+                        if (bytes.length == 0 || bytes.length > MAX_BYTES) {
+                            throw new IllegalStateException("Taille de texture invalide (maximum 2 Mio).");
+                        }
                         return decode(bytes);
                     } catch (IOException exception) {
-                        throw new IllegalStateException("Impossible de décoder la texture PNG.", exception);
+                        throw new IllegalStateException("Impossible de lire ou décoder la texture PNG.", exception);
                     }
                 });
     }
