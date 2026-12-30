@@ -1,0 +1,15 @@
+name: SkinDeep
+version: '${version}'
+main: fr.skindepth.SkinDeepPlugin
+api-version: '1.21.11'
+author: ElouanLJ
+description: A Paper implementation inspired by Skin Deep's skin-pixel transformations.
+commands:
+  skindeep:
+    description: SkinDeep plugin information.
+    usage: /skindeep
+    permission: skindeep.admin
+permissions:
+  skindeep.admin:
+    description: Allows access to SkinDeep administration commands.
+    default: op
