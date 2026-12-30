@@ -57,13 +57,23 @@ public final class SkinDeepRenderer {
         List<PixelDisplay> displays = new ArrayList<>(pixels.size());
 
         try {
+            int pixelIndex = 0;
+            long seed = target.getUniqueId().getMostSignificantBits()
+                    ^ target.getUniqueId().getLeastSignificantBits();
             for (SkinModelLayout.FacePixel pixel : pixels) {
                 Vector3f local = pixelPosition(pixel, layout);
-                Location location = worldLocation(origin, local, origin.getYaw());
+                long pixelSeed = seed + (long) pixelIndex++ * 0x9E3779B97F4A7C15L;
+                float jitterX = (noise(pixelSeed) - 0.5f) * 0.012f;
+                float jitterY = (noise(pixelSeed + 0x632BE59BD9B4E019L) - 0.5f) * 0.012f;
+                float jitterZ = (noise(pixelSeed + 0x94D049BB133111EBL) - 0.5f) * 0.012f;
+                float trailWeight = noise(pixelSeed + 0xD1B54A32D192ED03L);
+                float activationDelay = Math.max(0.0f, Math.min(2.0f, local.y)) * 8.0f;
+                Location location = worldLocation(origin,
+                        new Vector3f(0.0f, 0.9f, 0.0f), origin.getYaw());
                 ItemDisplay display = world.spawn(location, ItemDisplay.class);
                 display.setItemStack(itemFor(pixel.argb()));
                 display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-                display.setTransformation(PIXEL_TRANSFORM);
+                display.setTransformation(pixelTransform(0.0f));
                 display.setInterpolationDuration(0);
                 display.setTeleportDuration(2);
                 display.setBrightness(new Display.Brightness(15, 15));
@@ -73,7 +83,8 @@ public final class SkinDeepRenderer {
                 display.setGravity(false);
                 display.setInvulnerable(true);
                 display.setPersistent(false);
-                displays.add(new PixelDisplay(display.getUniqueId(), local, pixel.face().part()));
+                displays.add(new PixelDisplay(display.getUniqueId(), local, pixel.face().part(),
+                        activationDelay, jitterX, jitterY, jitterZ, trailWeight));
             }
         } catch (RuntimeException exception) {
             for (PixelDisplay pixelDisplay : displays) {
@@ -184,21 +195,70 @@ public final class SkinDeepRenderer {
         boolean moved = !model.lastOrigin.getWorld().equals(current.getWorld())
                 || model.lastOrigin.distanceSquared(current) >= 0.0004
                 || Math.abs(angleDifference(model.lastYaw, yaw)) >= 0.5f;
-        boolean animated = model.lastPose == null || !model.lastPose.approximatelyEquals(pose);
+        model.activationTicks = Math.min(32.0f, model.activationTicks + 2.0f);
+        boolean activating = model.activationTicks < 32.0f;
+        boolean animated = activating || model.lastPose == null
+                || !model.lastPose.approximatelyEquals(pose);
         if (!moved && !animated) return;
 
         Location renderOrigin = current.clone().add(0.0, pose.verticalOffset(), 0.0);
+        double radians = Math.toRadians(yaw);
+        float cosYaw = (float) Math.cos(radians);
+        float sinYaw = (float) Math.sin(radians);
+        float localVelocityX = (float) velocity.getX() * cosYaw
+                + (float) velocity.getZ() * sinYaw;
+        float localVelocityZ = -(float) velocity.getX() * sinYaw
+                + (float) velocity.getZ() * cosYaw;
+        float jumpStretch = !target.isOnGround() && velocity.getY() > 0.05
+                ? Math.min(0.22f, (float) velocity.getY() * 0.45f) : 0.0f;
+
         for (PixelDisplay pixelDisplay : model.displays) {
             var entity = Bukkit.getEntity(pixelDisplay.entityId());
             if (entity instanceof ItemDisplay display && display.isValid()) {
+                float progress = Math.max(0.0f, Math.min(1.0f,
+                        (model.activationTicks - pixelDisplay.activationDelay()) / 10.0f));
+                if (activating || progress < 1.0f) {
+                    display.setTransformation(pixelTransform(progress));
+                }
+
                 Vector3f animatedPosition = applyPose(
                         pixelDisplay.localPosition(), pixelDisplay.part(), pose);
-                display.teleport(worldLocation(renderOrigin, animatedPosition, yaw));
+                animatedPosition.add(pixelDisplay.jitterX(),
+                        pixelDisplay.jitterY(), pixelDisplay.jitterZ());
+
+                if (sprinting && pixelDisplay.trailWeight() > 0.72f) {
+                    float trail = Math.min(0.18f, (float) horizontalSpeed * 0.35f)
+                            * ((pixelDisplay.trailWeight() - 0.72f) / 0.28f);
+                    animatedPosition.add(-localVelocityX * trail, 0.0f, -localVelocityZ * trail);
+                }
+                if (jumpStretch > 0.0f) {
+                    animatedPosition.y = 1.0f
+                            + (animatedPosition.y - 1.0f) * (1.0f + jumpStretch);
+                }
+
+                Vector3f compactPosition = new Vector3f(0.0f, 0.9f, 0.0f);
+                Vector3f swarmPosition = compactPosition.lerp(animatedPosition, progress);
+                display.teleport(worldLocation(renderOrigin, swarmPosition, yaw));
             }
         }
         model.lastOrigin = current.clone();
         model.lastYaw = yaw;
         model.lastPose = pose;
+    }
+
+    private static Transformation pixelTransform(float progress) {
+        float scale = PIXEL * Math.max(0.0f, Math.min(1.0f, progress));
+        return new Transformation(new Vector3f(), new Quaternionf(),
+                new Vector3f(scale), new Quaternionf());
+    }
+
+    private static float noise(long value) {
+        value ^= value >>> 30;
+        value *= 0xBF58476D1CE4E5B9L;
+        value ^= value >>> 27;
+        value *= 0x94D049BB133111EBL;
+        value ^= value >>> 31;
+        return (value >>> 40 & 0xFFFFFFL) / 16777215.0f;
     }
 
     private static Vector3f applyPose(Vector3f position,
@@ -387,7 +447,9 @@ public final class SkinDeepRenderer {
 
     private record Dimensions(float width, float height, float depth) { }
     private record PixelDisplay(UUID entityId, Vector3f localPosition,
-                                SkinModelLayout.Part part) { }
+                                SkinModelLayout.Part part, float activationDelay,
+                                float jitterX, float jitterY, float jitterZ,
+                                float trailWeight) { }
 
     private static final class RenderedModel {
         private final UUID playerId;
@@ -396,6 +458,7 @@ public final class SkinDeepRenderer {
         private Location lastOrigin;
         private float lastYaw;
         private float animationPhase;
+        private float activationTicks;
         private Pose lastPose;
         private BukkitTask task;
         private final java.util.Set<UUID> hiddenViewerIds = new java.util.HashSet<>();
