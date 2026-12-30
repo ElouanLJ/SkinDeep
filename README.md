@@ -25,10 +25,10 @@ GitHub Actions builds the project on pushes and pull requests to `main`, then up
 - Downloads and validates PNG skin textures (64×64 modern or 64×32 legacy).
 - Extracts non-transparent texels and maps them to the six faces of the player model.
 - Supports classic (Steve) and slim (Alex) arm layouts for modern skins.
-- Supports the legacy 64×32 layout, including mirrored left limbs.
+- Supports the legacy 64×32 layout, including the head-only hat layer and mirrored left limbs.
 - Keeps base and outer skin layers separate in the mapped pixel data.
 - `/skindeep inspect [joueur]` reports the texture format, model, and mapped pixel counts.
-- JUnit tests cover UV bounds, classic/slim arm widths, transparency, exact ARGB preservation, and legacy left-limb mirroring.
+- JUnit tests cover UV bounds, classic/slim arm widths, transparency, exact ARGB preservation, the legacy hat layer, and left-limb mirroring.
 
 ## Current limitations
 
