@@ -33,7 +33,7 @@ public final class SkinTextureLoader {
     public record ResolvedSkin(SkinTexture texture, boolean slimArms) {}
 
     /**
-     * Looks up the player's NameMC profile, extracts its first displayed skin ID,
+     * Looks up the player's NameMC skin-history page, extracts its first displayed skin ID,
      * and downloads the original PNG from NameMC's texture CDN.
      */
     public CompletableFuture<ResolvedSkin> loadByUsername(String username) {
@@ -42,13 +42,13 @@ public final class SkinTextureLoader {
                     new IllegalArgumentException("Pseudo Minecraft invalide."));
         }
 
-        URI profileUri = URI.create("https://namemc.com/profile/" + username);
+        URI profileUri = URI.create("https://namemc.com/minecraft-skins/profile/" + username);
         return getText(profileUri, 2 * 1024 * 1024).thenCompose(html -> {
             Matcher idMatcher = SKIN_ID.matcher(html);
             if (idMatcher.find()) return downloadProfileSkin(html, idMatcher.group(1));
 
             // NameMC profile URLs sometimes use a numeric disambiguation suffix.
-            URI suffixedProfileUri = URI.create("https://namemc.com/profile/" + username + ".1");
+            URI suffixedProfileUri = URI.create("https://namemc.com/minecraft-skins/profile/" + username + ".1");
             return getText(suffixedProfileUri, 2 * 1024 * 1024).thenCompose(suffixedHtml -> {
                 Matcher suffixedMatcher = SKIN_ID.matcher(suffixedHtml);
                 if (!suffixedMatcher.find()) {
