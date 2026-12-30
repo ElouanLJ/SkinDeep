@@ -10,15 +10,28 @@ A standalone Paper plugin inspired by the pixel-based transformations of the Ski
 - Runtime plugin dependencies: none
 - Client requirement: the included resource pack is required to display the custom colored cubes.
 
-## Build
+## Downloads and installation
+
+The latest successful build on the `main` branch is published automatically as a GitHub pre-release:
+
+- [Latest release and plugin JAR](https://github.com/ElouanLJ/SkinDeep/releases/tag/latest)
+- [Direct resource-pack ZIP](https://github.com/ElouanLJ/SkinDeep/releases/download/latest/SkinDeep-resource-pack.zip)
+
+1. Download the plugin JAR from the latest release and put it in the server's `plugins/` folder.
+2. Start the server once to generate `plugins/SkinDeep/config.yml`.
+3. The default configuration already points to the hosted resource pack. If you already have an older config, set `resource-pack-url` to:
+   `https://github.com/ElouanLJ/SkinDeep/releases/download/latest/SkinDeep-resource-pack.zip`
+4. Restart the server. Players joining will be prompted to download the pack; use `/skindeep pack` to resend it to everyone online.
+
+The resource pack is hosted by GitHub Releases and is refreshed automatically after each successful build on `main`. The direct ZIP URL remains the same.
+
+## Build from source
 
 ```bash
 gradle clean build resourcePack
 ```
 
 The plugin JAR is generated in `build/libs/` and the client resource pack in `build/distributions/SkinDeep-resource-pack.zip`.
-
-GitHub Actions builds both files and uploads them together as a workflow artifact.
 
 ## Commands
 
@@ -38,27 +51,16 @@ GitHub Actions builds both files and uploads them together as a workflow artifac
 - Sneaking bends the body and lowers the model; the head follows the player's look pitch.
 - Swimming uses a horizontal body pose with alternating limb strokes.
 - Elytra flight uses a horizontal pose with the arms spread.
-- Rendering now starts with a progressive disassembly wave from the feet upward: each voxel expands from the center of the player and grows to its skin position.
+- Rendering starts with a progressive disassembly wave from the feet upward: each voxel expands from the center of the player and grows to its skin position.
 - A tiny deterministic offset separates individual voxels so the skin reads as a loose swarm rather than a perfectly solid shell.
 - During sprinting, a small randomized portion of the voxels trails behind the player's movement.
 - Upward movement stretches the swarm vertically to suggest the body catching up during a jump.
 - Sneaking smoothly compresses the whole voxel model into an approximately one-block cube; standing restores the normal body shape.
 - The maximum number of cubes is configurable with `renderer.maximum-pixels` in `plugins/SkinDeep/config.yml` (default: 1400).
 
-### Resource pack setup
-
-1. Build the project or download the `SkinDeep-resource-pack.zip` artifact from GitHub Actions.
-2. Host that ZIP at a public HTTPS URL.
-3. Put the URL in `plugins/SkinDeep/config.yml` under `resource-pack-url`.
-4. Restart the server. Players joining will receive the pack; `/skindeep pack` resends it to everyone online.
-
-The pack is made for Java Edition 1.21.11 (resource pack format 75). Bedrock clients do not support this custom item model.
-
 ## Current limitations
 
-This is the first visual renderer prototype, not the finished transformation system:
-
-- Animations are reconstructed from server-visible player states. Paper does not expose the exact client-side vanilla model-part matrices, so timing and poses can differ slightly from the native client animation.
+- Animations are reconstructed from server-visible player states. Paper does not expose the exact client-side vanilla model-part matrices, so timing and poses can differ slightly from the native client.
 - Complex client-only animation details are not yet reproduced exactly; a client companion mod would be needed to read the actual rendered model transforms.
 - Partially transparent overlay texels are currently displayed as opaque colored cubes.
 - Each skin pixel is a separate display entity. Large numbers of simultaneously rendered players can therefore be expensive; use the configured cube limit and test server performance.
