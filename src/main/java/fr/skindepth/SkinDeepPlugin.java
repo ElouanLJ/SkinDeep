@@ -98,6 +98,40 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
         return true;
     }
 
+    private void loadSkinFromUrl(CommandSender sender, Player target, String rawUrl, boolean render) {
+        final URI uri;
+        try {
+            uri = URI.create(rawUrl);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                    || uri.getUserInfo() != null || uri.getFragment() != null) {
+                throw new IllegalArgumentException("Une URL HTTPS directe vers un fichier PNG est requise.");
+            }
+            for (InetAddress address : InetAddress.getAllByName(uri.getHost())) {
+                if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
+                        || address.isSiteLocalAddress() || address.isMulticastAddress()) {
+                    throw new IllegalArgumentException("Adresse de serveur non autorisee.");
+                }
+            }
+        } catch (Exception exception) {
+            sender.sendMessage(ChatColor.RED + "URL de skin invalide : " + exception.getMessage());
+            return;
+        }
+
+        sender.sendMessage(ChatColor.YELLOW + "Telechargement du skin depuis une URL HTTPS...");
+        textureLoader.load(uri).whenComplete((texture, error) ->
+                Bukkit.getScheduler().runTask(this, () -> {
+                    if (!isEnabled()) return;
+                    if (error != null) {
+                        Throwable cause = error instanceof CompletionException && error.getCause() != null
+                                ? error.getCause() : error;
+                        getLogger().warning("Echec du chargement du skin URL pour " + target.getName()
+                                + " : " + cause.getMessage());
+                        sender.sendMessage(ChatColor.RED + "Impossible de charger ce skin : " + cause.getMessage());
+                        return;
+                    }
+                    processSkin(sender, target, render, texture, false);
+                }));
+    }
     private Player findTarget(CommandSender sender, String[] args, int targetIndex) {
         if (args.length > targetIndex) {
             Player target = Bukkit.getPlayerExact(args[targetIndex]);
