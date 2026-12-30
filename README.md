@@ -28,6 +28,7 @@ GitHub Actions builds the project on pushes and pull requests to `main`, then up
 - Supports the legacy 64×32 layout, including mirrored left limbs.
 - Keeps base and outer skin layers separate in the mapped pixel data.
 - `/skindeep inspect [joueur]` reports the texture format, model, and mapped pixel counts.
+- JUnit tests cover UV bounds, classic/slim arm widths, transparency, exact ARGB preservation, and legacy left-limb mirroring.
 
 ## Current limitations
 
