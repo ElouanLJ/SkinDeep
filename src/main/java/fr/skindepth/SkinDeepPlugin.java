@@ -4,6 +4,10 @@ import fr.skindepth.skin.SkinDeepRenderer;
 import fr.skindepth.skin.SkinModelLayout;
 import fr.skindepth.skin.SkinTexture;
 import fr.skindepth.skin.SkinTextureLoader;
+import net.lax1dude.eaglercraft.backend.server.api.bukkit.EaglerXServerAPI;
+import net.lax1dude.eaglercraft.backend.server.api.IEaglerPlayer;
+import net.lax1dude.eaglercraft.backend.server.api.skins.EnumSkinModel;
+import net.lax1dude.eaglercraft.backend.server.api.skins.IEaglerPlayerSkin;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
@@ -16,6 +20,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.profile.PlayerTextures;
 
+import java.awt.image.BufferedImage;
 import java.net.URI;
 import java.net.URL;
 import java.util.Locale;
@@ -31,6 +36,9 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
         renderer = new SkinDeepRenderer(this);
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("SkinDeep " + getPluginMeta().getVersion() + " enabled.");
+        if (Bukkit.getPluginManager().isPluginEnabled(EaglerXServerAPI.PLUGIN_NAME)) {
+            getLogger().info("Intégration EaglercraftXServer détectée : récupération des skins Eagler activée.");
+        }
         if (getCommand("skindeep") != null) getCommand("skindeep").setExecutor(this::handleCommand);
     }
 
@@ -106,15 +114,38 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
     }
 
     private void loadSkin(CommandSender sender, Player target, boolean render) {
+        String targetName = target.getName();
+
+        if (Bukkit.getPluginManager().isPluginEnabled(EaglerXServerAPI.PLUGIN_NAME)) {
+            try {
+                IEaglerPlayer<Player> eaglerPlayer = EaglerXServerAPI.instance().getEaglerPlayer(target);
+                if (eaglerPlayer != null) {
+                    IEaglerPlayerSkin eaglerSkin = eaglerPlayer.getEaglerSkin().orNull();
+                    if (eaglerSkin != null && eaglerSkin.isSkinCustom()) {
+                        sender.sendMessage(ChatColor.YELLOW + "Lecture du skin Eaglercraft de " + targetName + "...");
+                        SkinTexture texture = SkinTexture.fromAbgr(eaglerSkin.getCustomSkinPixels_ABGR8_64x64());
+                        boolean slimArms = eaglerSkin.getCustomSkinModelId() == EnumSkinModel.ALEX;
+                        processSkin(sender, target, render, texture, slimArms);
+                        return;
+                    }
+                }
+            } catch (LinkageError | RuntimeException exception) {
+                getLogger().warning("API Eaglercraft indisponible pour " + targetName + " : " + exception.getMessage());
+            }
+        }
+
         PlayerTextures textures = target.getPlayerProfile().getTextures();
         URL skinUrl = textures.getSkin();
-        PlayerTextures.SkinModel skinModel = textures.getSkinModel();
         if (skinUrl == null) {
-            sender.sendMessage(ChatColor.RED + "Aucun skin personnalisé n'est disponible pour " + target.getName() + ".");
+            sender.sendMessage(ChatColor.RED + "Aucun skin accessible pour " + targetName + ".");
+            if (Bukkit.getPluginManager().isPluginEnabled(EaglerXServerAPI.PLUGIN_NAME)) {
+                sender.sendMessage(ChatColor.GRAY + "Le joueur Eaglercraft n'a pas fourni de skin personnalisé lisible par l'API.");
+            } else {
+                sender.sendMessage(ChatColor.GRAY + "Pour les skins Eaglercraft, EaglerXPaper avec son API est nécessaire.");
+            }
             return;
         }
 
-        String targetName = target.getName();
         sender.sendMessage(ChatColor.YELLOW + "Chargement du skin de " + targetName + "...");
         URI skinUri;
         try {
@@ -124,6 +155,7 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             return;
         }
 
+        boolean slimArms = textures.getSkinModel() == PlayerTextures.SkinModel.SLIM;
         textureLoader.load(skinUri).whenComplete((texture, error) ->
                 Bukkit.getScheduler().runTask(this, () -> {
                     if (!isEnabled()) return;
@@ -134,16 +166,20 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
                         sender.sendMessage(ChatColor.RED + "Impossible de lire ce skin : " + cause.getMessage());
                         return;
                     }
-                    SkinModelLayout layout = layoutFor(texture, skinModel);
-                    var mappedPixels = layout.mapVisiblePixels(texture);
-                    if (render) renderSkin(sender, target, layout, mappedPixels);
-                    else sendTextureReport(sender, targetName, texture, layout, mappedPixels);
+                    processSkin(sender, target, render, texture, slimArms);
                 }));
     }
 
-    private SkinModelLayout layoutFor(SkinTexture texture, PlayerTextures.SkinModel skinModel) {
+    private void processSkin(CommandSender sender, Player target, boolean render,
+                             SkinTexture texture, boolean slimArms) {
+        SkinModelLayout layout = layoutFor(texture, slimArms);
+        var mappedPixels = layout.mapVisiblePixels(texture);
+        if (render) renderSkin(sender, target, layout, mappedPixels);
+        else sendTextureReport(sender, target.getName(), texture, layout, mappedPixels);
+    }
+
+    private SkinModelLayout layoutFor(SkinTexture texture, boolean slimArms) {
         boolean legacy = texture.height() == 32;
-        boolean slimArms = !legacy && skinModel == PlayerTextures.SkinModel.SLIM;
         return legacy ? SkinModelLayout.legacy() : SkinModelLayout.modern(slimArms);
     }
 
