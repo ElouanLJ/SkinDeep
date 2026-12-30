@@ -5,3 +5,5 @@ resource-pack-url: ""
 # Nombre maximal de cubes par joueur pour éviter de surcharger le serveur.
 renderer:
   maximum-pixels: 1400
+  # Masque le joueur vanilla pour éviter qu'il soit visible derrière les cubes.
+  hide-original-player: true
