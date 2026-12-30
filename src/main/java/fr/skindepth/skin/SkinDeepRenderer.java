@@ -1,16 +1,12 @@
 package fr.skindepth.skin;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Display;
-import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Transformation;
@@ -26,9 +22,8 @@ import java.util.UUID;
 /**
  * First server-side renderer prototype.
  *
- * Each visible skin texel is represented by a tiny tinted item display.
- * The resource pack supplies the white cube model; the leather dye component
- * carries the texel's RGB value.
+ * Temporary no-resource-pack prototype: each visible skin texel is a blue
+ * concrete BlockDisplay, allowing the cuboid geometry to be tested separately.
  */
 public final class SkinDeepRenderer {
     private static final float PIXEL = 1.0f / 16.0f;
@@ -37,7 +32,6 @@ public final class SkinDeepRenderer {
 
     private final JavaPlugin plugin;
     private final Map<UUID, RenderedModel> rendered = new HashMap<>();
-    private final Map<Integer, ItemStack> coloredItems = new HashMap<>();
 
     public SkinDeepRenderer(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -71,9 +65,8 @@ public final class SkinDeepRenderer {
                 float activationDelay = noise(pixelSeed + 0xA0761D6478BD642FL) * 12.0f;
                 Location location = worldLocation(origin,
                         new Vector3f(0.0f, 0.9f, 0.0f), origin.getYaw());
-                ItemDisplay display = world.spawn(location, ItemDisplay.class);
-                display.setItemStack(itemFor(pixel.argb()));
-                display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                BlockDisplay display = world.spawn(location, BlockDisplay.class);
+                display.setBlock(Bukkit.createBlockData(Material.BLUE_CONCRETE));
                 // Visibility is opt-in: viewers see the voxels, but the owner does not.
                 display.setVisibleByDefault(false);
                 for (Player viewer : Bukkit.getOnlinePlayers()) {
@@ -151,7 +144,7 @@ public final class SkinDeepRenderer {
             }
             for (PixelDisplay pixelDisplay : model.displays) {
                 var entity = Bukkit.getEntity(pixelDisplay.entityId());
-                if (entity instanceof ItemDisplay display && display.isValid()) {
+                if (entity instanceof BlockDisplay display && display.isValid()) {
                     viewer.showEntity(plugin, display);
                 }
             }
@@ -160,7 +153,6 @@ public final class SkinDeepRenderer {
 
     public void clearAll() {
         for (UUID playerId : List.copyOf(rendered.keySet())) clear(playerId);
-        coloredItems.clear();
     }
 
     public boolean isRendered(UUID playerId) {
@@ -251,7 +243,7 @@ public final class SkinDeepRenderer {
 
         for (PixelDisplay pixelDisplay : model.displays) {
             var entity = Bukkit.getEntity(pixelDisplay.entityId());
-            if (entity instanceof ItemDisplay display && display.isValid()) {
+            if (entity instanceof BlockDisplay display && display.isValid()) {
                 float progress = Math.max(0.0f, Math.min(1.0f,
                         (model.activationTicks - pixelDisplay.activationDelay()) / 10.0f));
                 if (activating || progress < 1.0f) {
@@ -291,7 +283,7 @@ public final class SkinDeepRenderer {
 
     private static Transformation pixelTransform(float progress) {
         float scale = PIXEL * Math.max(0.0f, Math.min(1.0f, progress));
-        return new Transformation(new Vector3f(), new Quaternionf(),
+        return new Transformation(new Vector3f(-scale * 0.5f), new Quaternionf(),
                 new Vector3f(scale), new Quaternionf());
     }
 
@@ -375,23 +367,6 @@ public final class SkinDeepRenderer {
                     && Math.abs(bodyPivotY - other.bodyPivotY) < 0.001f
                     && swimming == other.swimming && gliding == other.gliding;
         }
-    }
-
-    private ItemStack itemFor(int argb) {
-        int rgb = argb & 0x00FFFFFF;
-        return coloredItems.computeIfAbsent(rgb, color -> {
-            ItemStack item = new ItemStack(Material.LEATHER_HORSE_ARMOR);
-            ItemMeta rawMeta = item.getItemMeta();
-            if (!(rawMeta instanceof LeatherArmorMeta meta)) {
-                throw new IllegalStateException("Impossible de créer une armure en cuir teintée.");
-            }
-            meta.setColor(Color.fromRGB((color >>> 16) & 0xFF,
-                    (color >>> 8) & 0xFF, color & 0xFF));
-            meta.setItemModel(new org.bukkit.NamespacedKey(plugin, "pixel"));
-            meta.setHideTooltip(true);
-            item.setItemMeta(meta);
-            return item;
-        }).clone();
     }
 
     private static Vector3f pixelPosition(SkinModelLayout.FacePixel pixel,
