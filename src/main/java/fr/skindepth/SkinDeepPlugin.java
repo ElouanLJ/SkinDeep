@@ -2,6 +2,7 @@ package fr.skindepth;
 
 import fr.skindepth.skin.SkinTexture;
 import fr.skindepth.skin.SkinTextureLoader;
+import fr.skindepth.skin.SkinModelLayout;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
@@ -88,6 +89,20 @@ public final class SkinDeepPlugin extends JavaPlugin {
         sender.sendMessage(ChatColor.GREEN + "Skin de " + playerName + " chargé avec succès.");
         sender.sendMessage(ChatColor.GRAY + "Texture : " + texture.width() + "x" + texture.height());
         sender.sendMessage(ChatColor.GRAY + "Pixels non transparents : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", texture.opaquePixelCount()));
-        sender.sendMessage(ChatColor.YELLOW + "Lecture des pixels validée ; le rendu 3D reste à implémenter.");
+
+        SkinModelLayout layout = texture.height() == 32
+                ? SkinModelLayout.legacy()
+                : SkinModelLayout.modern(false);
+        var mappedPixels = layout.mapVisiblePixels(texture);
+        long basePixels = mappedPixels.stream()
+                .filter(pixel -> pixel.face().layer() == SkinModelLayout.Layer.BASE)
+                .count();
+        long outerPixels = mappedPixels.size() - basePixels;
+        sender.sendMessage(ChatColor.GRAY + "Format : " + (layout.legacy() ? "ancien 64x32" : "moderne 64x64"));
+        sender.sendMessage(ChatColor.GRAY + "Pixels associés au modèle : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", mappedPixels.size()));
+        sender.sendMessage(ChatColor.GRAY + "Couche principale : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", basePixels)
+                + ChatColor.GRAY + " | Couche extérieure : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", outerPixels));
+        sender.sendMessage(ChatColor.YELLOW + "Modèle Steve utilisé par défaut pour les skins 64x64 ; le choix Alex sera ajouté ensuite.");
+        sender.sendMessage(ChatColor.YELLOW + "Le rendu 3D reste à implémenter.");
     }
 }
