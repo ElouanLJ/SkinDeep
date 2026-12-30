@@ -47,6 +47,9 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             Bukkit.getScheduler().runTaskLater(this,
                     () -> event.getPlayer().setResourcePack(packUrl), 20L);
         }
+        if (getConfig().getBoolean("renderer.hide-original-player", true)) {
+            Bukkit.getScheduler().runTask(this, () -> renderer.hideRenderedTargetsFrom(event.getPlayer()));
+        }
     }
 
     @EventHandler
@@ -146,11 +149,13 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
 
         int maximumPixels = Math.max(1, getConfig().getInt("renderer.maximum-pixels", 1400));
         try {
-            int count = renderer.render(target, layout, pixels, maximumPixels);
+            int count = renderer.render(target, layout, pixels, maximumPixels,
+                    getConfig().getBoolean("renderer.hide-original-player", true));
             sender.sendMessage(ChatColor.GREEN + "Rendu créé : " + ChatColor.WHITE + count
                     + ChatColor.GREEN + " cubes pour " + target.getName() + ".");
-            sender.sendMessage(ChatColor.GRAY + "Prototype actuel : le modèle suit les déplacements et la rotation, "
-                    + "mais les bras et les jambes ne sont pas encore animés.");
+            sender.sendMessage(ChatColor.GRAY + "Le joueur original est "
+                    + (getConfig().getBoolean("renderer.hide-original-player", true) ? "masqué" : "visible")
+                    + " pour les autres joueurs.");
             if (packUrl.isEmpty()) {
                 sender.sendMessage(ChatColor.YELLOW + "Resource pack non configuré : ajoute son URL dans config.yml "
                         + "et utilise /skindeep pack.");
