@@ -98,7 +98,7 @@ public final class SkinDeepPlugin extends JavaPlugin {
                 .filter(pixel -> pixel.face().layer() == SkinModelLayout.Layer.BASE)
                 .count();
         long outerPixels = mappedPixels.size() - basePixels;
-        sender.sendMessage(ChatColor.GRAY + "Format : " + (layout.legacy() ? "ancien 64x32" : "moderne 64x64"));
+        sender.sendMessage(ChatColor.GRAY + "Format : " + (layout.isLegacy() ? "ancien 64x32" : "moderne 64x64"));
         sender.sendMessage(ChatColor.GRAY + "Pixels associés au modèle : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", mappedPixels.size()));
         sender.sendMessage(ChatColor.GRAY + "Couche principale : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", basePixels)
                 + ChatColor.GRAY + " | Couche extérieure : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", outerPixels));
