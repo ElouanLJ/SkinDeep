@@ -108,6 +108,13 @@ public final class SkinDeepRenderer {
         return displays.size();
     }
 
+    public boolean reassemble(UUID playerId) {
+        RenderedModel model = rendered.get(playerId);
+        if (model == null) return false;
+        model.reassembling = true;
+        return true;
+    }
+
     public void clear(UUID playerId) {
         RenderedModel model = rendered.remove(playerId);
         if (model == null) return;
@@ -195,8 +202,17 @@ public final class SkinDeepRenderer {
         boolean moved = !model.lastOrigin.getWorld().equals(current.getWorld())
                 || model.lastOrigin.distanceSquared(current) >= 0.0004
                 || Math.abs(angleDifference(model.lastYaw, yaw)) >= 0.5f;
-        model.activationTicks = Math.min(32.0f, model.activationTicks + 2.0f);
-        boolean activating = model.activationTicks < 32.0f;
+        if (model.reassembling) {
+            model.activationTicks = Math.max(0.0f, model.activationTicks - 2.0f);
+            if (model.activationTicks <= 0.0f) {
+                clear(model.playerId);
+                return;
+            }
+        } else {
+            model.activationTicks = Math.min(32.0f, model.activationTicks + 2.0f);
+        }
+        boolean activating = model.reassembling
+                ? model.activationTicks > 0.0f : model.activationTicks < 32.0f;
         boolean animated = activating || model.lastPose == null
                 || !model.lastPose.approximatelyEquals(pose);
         if (!moved && !animated) return;
@@ -459,6 +475,7 @@ public final class SkinDeepRenderer {
         private float lastYaw;
         private float animationPhase;
         private float activationTicks;
+        private boolean reassembling;
         private Pose lastPose;
         private BukkitTask task;
         private final java.util.Set<UUID> hiddenViewerIds = new java.util.HashSet<>();
