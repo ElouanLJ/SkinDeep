@@ -150,57 +150,90 @@ public final class SkinDeepRenderer {
         org.bukkit.util.Vector velocity = target.getVelocity();
         double horizontalSpeed = Math.sqrt(velocity.getX() * velocity.getX()
                 + velocity.getZ() * velocity.getZ());
+        boolean sneaking = target.isSneaking();
+        boolean sprinting = target.isSprinting();
         float intensity = target.isOnGround()
-                ? (float) Math.min(1.0, horizontalSpeed / 0.22)
+                ? (float) Math.min(1.0, horizontalSpeed / (sprinting ? 0.27 : 0.22))
                 : 0.0f;
         if (intensity > 0.03f) {
-            model.animationPhase += 0.35f + (float) horizontalSpeed * 0.5f;
+            model.animationPhase += (0.35f + (float) horizontalSpeed * 0.5f)
+                    * (sprinting ? 1.35f : 1.0f);
         }
-        float swing = (float) Math.sin(model.animationPhase) * 0.68f * intensity;
+        float swing = (float) Math.sin(model.animationPhase) * 0.68f * intensity
+                * (sprinting ? 1.25f : 1.0f) * (sneaking ? 0.3f : 1.0f);
+        float bodyPitch = sneaking ? 0.5f : 0.0f;
+        float headPitch = (float) Math.toRadians(current.getPitch());
+        headPitch = Math.max(-1.2f, Math.min(1.2f, headPitch));
+        Pose pose = new Pose(bodyPitch, headPitch, swing, sneaking ? -0.16f : 0.0f);
         boolean moved = !model.lastOrigin.getWorld().equals(current.getWorld())
                 || model.lastOrigin.distanceSquared(current) >= 0.0004
                 || Math.abs(angleDifference(model.lastYaw, yaw)) >= 0.5f;
-        boolean animated = Math.abs(swing - model.lastSwing) >= 0.01f;
+        boolean animated = model.lastPose == null || !model.lastPose.approximatelyEquals(pose);
         if (!moved && !animated) return;
 
+        Location renderOrigin = current.clone().add(0.0, pose.verticalOffset(), 0.0);
         for (PixelDisplay pixelDisplay : model.displays) {
             var entity = Bukkit.getEntity(pixelDisplay.entityId());
             if (entity instanceof ItemDisplay display && display.isValid()) {
-                Vector3f animatedPosition = animateLimb(
-                        pixelDisplay.localPosition(), pixelDisplay.part(), swing);
-                display.teleport(worldLocation(current, animatedPosition, yaw));
+                Vector3f animatedPosition = applyPose(
+                        pixelDisplay.localPosition(), pixelDisplay.part(), pose);
+                display.teleport(worldLocation(renderOrigin, animatedPosition, yaw));
             }
         }
         model.lastOrigin = current.clone();
         model.lastYaw = yaw;
-        model.lastSwing = swing;
+        model.lastPose = pose;
     }
 
-    private static Vector3f animateLimb(Vector3f position,
-                                        SkinModelLayout.Part part, float swing) {
-        float angle = switch (part) {
-            case RIGHT_ARM, LEFT_LEG -> swing;
-            case LEFT_ARM, RIGHT_LEG -> -swing;
-            default -> 0.0f;
-        };
-        if (angle == 0.0f) return position;
+    private static Vector3f applyPose(Vector3f position,
+                                      SkinModelLayout.Part part, Pose pose) {
+        Vector3f bodyPivot = new Vector3f(0.0f, 1.5f, 0.0f);
+        Vector3f transformed = rotateAroundX(position, bodyPivot, pose.bodyPitch());
+        Vector3f transformedBodyPivot = rotateAroundX(bodyPivot, bodyPivot, pose.bodyPitch());
 
-        float pivotX;
-        float pivotY;
-        switch (part) {
-            case RIGHT_ARM -> { pivotX = -0.375f; pivotY = 1.5f; }
-            case LEFT_ARM -> { pivotX = 0.375f; pivotY = 1.5f; }
-            case RIGHT_LEG -> { pivotX = -0.125f; pivotY = 0.75f; }
-            case LEFT_LEG -> { pivotX = 0.125f; pivotY = 0.75f; }
-            default -> { return position; }
+        if (part == SkinModelLayout.Part.HEAD) {
+            return rotateAroundX(transformed, transformedBodyPivot, pose.headPitch());
         }
 
-        float dy = position.y - pivotY;
-        float dz = position.z;
+        float angle = switch (part) {
+            case RIGHT_ARM, LEFT_LEG -> pose.swing();
+            case LEFT_ARM, RIGHT_LEG -> -pose.swing();
+            default -> 0.0f;
+        };
+        if (part == SkinModelLayout.Part.RIGHT_ARM || part == SkinModelLayout.Part.LEFT_ARM
+                || part == SkinModelLayout.Part.RIGHT_LEG || part == SkinModelLayout.Part.LEFT_LEG) {
+            float pivotX = switch (part) {
+                case RIGHT_ARM, RIGHT_LEG -> -0.375f;
+                case LEFT_ARM, LEFT_LEG -> 0.375f;
+                default -> 0.0f;
+            };
+            float pivotY = (part == SkinModelLayout.Part.RIGHT_ARM
+                    || part == SkinModelLayout.Part.LEFT_ARM) ? 1.5f : 0.75f;
+            Vector3f pivot = rotateAroundX(
+                    new Vector3f(pivotX, pivotY, 0.0f), bodyPivot, pose.bodyPitch());
+            return rotateAroundX(transformed, pivot, angle);
+        }
+        return transformed;
+    }
+
+    private static Vector3f rotateAroundX(Vector3f point, Vector3f pivot, float angle) {
+        if (angle == 0.0f) return new Vector3f(point);
+        float dy = point.y - pivot.y;
+        float dz = point.z - pivot.z;
         float cos = (float) Math.cos(angle);
         float sin = (float) Math.sin(angle);
-        return new Vector3f(position.x, pivotY + dy * cos - dz * sin,
-                dy * sin + dz * cos);
+        return new Vector3f(point.x,
+                pivot.y + dy * cos - dz * sin,
+                pivot.z + dy * sin + dz * cos);
+    }
+
+    private record Pose(float bodyPitch, float headPitch, float swing, float verticalOffset) {
+        private boolean approximatelyEquals(Pose other) {
+            return Math.abs(bodyPitch - other.bodyPitch) < 0.01f
+                    && Math.abs(headPitch - other.headPitch) < 0.01f
+                    && Math.abs(swing - other.swing) < 0.01f
+                    && Math.abs(verticalOffset - other.verticalOffset) < 0.001f;
+        }
     }
 
     private ItemStack itemFor(int argb) {
@@ -326,7 +359,7 @@ public final class SkinDeepRenderer {
         private Location lastOrigin;
         private float lastYaw;
         private float animationPhase;
-        private float lastSwing;
+        private Pose lastPose;
         private BukkitTask task;
         private final java.util.Set<UUID> hiddenViewerIds = new java.util.HashSet<>();
 
