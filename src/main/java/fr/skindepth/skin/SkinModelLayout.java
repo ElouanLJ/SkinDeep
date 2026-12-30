@@ -158,18 +158,76 @@ public final class SkinModelLayout {
         }
 
         List<FacePixel> mapped = new ArrayList<>();
-        for (FaceUv face : faces) {
-            for (int y = 0; y < face.height(); y++) {
-                for (int x = 0; x < face.width(); x++) {
-                    int sourceX = face.u() + (face.mirrorU() ? face.width() - 1 - x : x);
-                    int argb = texture.argbAt(sourceX, face.v() + y);
-                    if (((argb >>> 24) & 0xFF) != 0) {
-                        mapped.add(new FacePixel(face, x, y, argb));
+        for (FaceUv baseFace : faces(Layer.BASE)) {
+            FaceUv outerFace = faces.stream()
+                    .filter(face -> face.part() == baseFace.part()
+                            && face.layer() == Layer.OUTER
+                            && face.face() == baseFace.face())
+                    .findFirst().orElse(null);
+
+            for (int y = 0; y < baseFace.height(); y++) {
+                for (int x = 0; x < baseFace.width(); x++) {
+                    int baseArgb = pixelAt(texture, baseFace, x, y);
+                    int outerArgb = outerFace == null ? 0 : pixelAt(texture, outerFace, x, y);
+                    int outerAlpha = outerArgb >>> 24;
+
+                    if (outerAlpha > 0) {
+                        int composite = compositeOver(outerArgb, baseArgb);
+                        mapped.add(new FacePixel(outerFace, x, y, composite));
+                    } else if ((baseArgb >>> 24) != 0) {
+                        mapped.add(new FacePixel(baseFace, x, y, baseArgb));
                     }
                 }
             }
         }
+
+        // Retain any overlay-only faces should a future layout define them.
+        for (FaceUv outerFace : faces(Layer.OUTER)) {
+            boolean hasBase = faces.stream().anyMatch(face ->
+                    face.part() == outerFace.part() && face.layer() == Layer.BASE
+                            && face.face() == outerFace.face());
+            if (hasBase) continue;
+            for (int y = 0; y < outerFace.height(); y++) {
+                for (int x = 0; x < outerFace.width(); x++) {
+                    int argb = pixelAt(texture, outerFace, x, y);
+                    if ((argb >>> 24) != 0) mapped.add(new FacePixel(outerFace, x, y, argb));
+                }
+            }
+        }
         return List.copyOf(mapped);
+    }
+
+    private static int pixelAt(SkinTexture texture, FaceUv face, int x, int y) {
+        int sourceX = face.u() + (face.mirrorU() ? face.width() - 1 - x : x);
+        return texture.argbAt(sourceX, face.v() + y);
+    }
+
+    /** Flattens an overlay texel over its base texel because item tint has no alpha channel. */
+    private static int compositeOver(int foreground, int background) {
+        int foregroundAlpha = foreground >>> 24;
+        int backgroundAlpha = background >>> 24;
+        int inverseForegroundAlpha = 255 - foregroundAlpha;
+        int outputAlpha = foregroundAlpha
+                + (backgroundAlpha * inverseForegroundAlpha + 127) / 255;
+        if (outputAlpha == 0) return 0;
+
+        int red = compositeChannel((foreground >>> 16) & 0xFF,
+                (background >>> 16) & 0xFF, foregroundAlpha, backgroundAlpha,
+                inverseForegroundAlpha, outputAlpha);
+        int green = compositeChannel((foreground >>> 8) & 0xFF,
+                (background >>> 8) & 0xFF, foregroundAlpha, backgroundAlpha,
+                inverseForegroundAlpha, outputAlpha);
+        int blue = compositeChannel(foreground & 0xFF, background & 0xFF,
+                foregroundAlpha, backgroundAlpha, inverseForegroundAlpha, outputAlpha);
+        return (outputAlpha << 24) | (red << 16) | (green << 8) | blue;
+    }
+
+    private static int compositeChannel(int foreground, int background,
+                                        int foregroundAlpha, int backgroundAlpha,
+                                        int inverseForegroundAlpha, int outputAlpha) {
+        int premultiplied = foreground * foregroundAlpha
+                + (background * backgroundAlpha * inverseForegroundAlpha + 127) / 255;
+        return Math.min(255, (premultiplied + outputAlpha / 2) / outputAlpha);
     }
 
 }
