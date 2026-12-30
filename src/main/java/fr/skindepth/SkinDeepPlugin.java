@@ -62,7 +62,7 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             sender.sendMessage(ChatColor.GOLD + "SkinDeep " + ChatColor.GRAY + getPluginMeta().getVersion());
             sender.sendMessage(ChatColor.YELLOW + "/skindeep inspect [joueur]" + ChatColor.GRAY + " - analyse un skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep render [joueur]" + ChatColor.GRAY + " - affiche les cubes du skin");
-            sender.sendMessage(ChatColor.YELLOW + "/skindeep clear [joueur]" + ChatColor.GRAY + " - retire le rendu");
+            sender.sendMessage(ChatColor.YELLOW + "/skindeep clear [joueur]" + ChatColor.GRAY + " - recompose le skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep pack" + ChatColor.GRAY + " - envoie le resource pack aux joueurs");
             return true;
         }
