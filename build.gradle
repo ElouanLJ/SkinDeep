@@ -36,3 +36,26 @@ processResources {
         expand(version: project.version)
     }
 }
+
+def generatedPackDir = layout.buildDirectory.dir('generated/skinDeepPack')
+
+tasks.register('generateSkinDeepPackTexture') {
+    def encodedTexture = file('resource-pack/assets/skindeep/textures/item/white.png.b64')
+    inputs.file(encodedTexture)
+    outputs.file(generatedPackDir.map { it.file('assets/skindeep/textures/item/white.png') })
+    doLast {
+        def output = generatedPackDir.get().file('assets/skindeep/textures/item/white.png').asFile
+        output.parentFile.mkdirs()
+        output.bytes = java.util.Base64.decoder.decode(encodedTexture.text.trim())
+    }
+}
+
+tasks.register('resourcePack', Zip) {
+    dependsOn tasks.named('generateSkinDeepPackTexture')
+    from('resource-pack') {
+        exclude '**/*.b64'
+    }
+    from(generatedPackDir)
+    archiveFileName = 'SkinDeep-resource-pack.zip'
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+}
