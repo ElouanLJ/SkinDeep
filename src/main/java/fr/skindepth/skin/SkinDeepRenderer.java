@@ -74,8 +74,13 @@ public final class SkinDeepRenderer {
                 ItemDisplay display = world.spawn(location, ItemDisplay.class);
                 display.setItemStack(itemFor(pixel.argb()));
                 display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-                // The owner should not see the floating voxel entities around their own camera.
-                target.hideEntity(plugin, display);
+                // Visibility is opt-in: viewers see the voxels, but the owner does not.
+                display.setVisibleByDefault(false);
+                for (Player viewer : Bukkit.getOnlinePlayers()) {
+                    if (!viewer.getUniqueId().equals(target.getUniqueId())) {
+                        viewer.showEntity(plugin, display);
+                    }
+                }
                 display.setTransformation(pixelTransform(0.0f));
                 display.setInterpolationDuration(0);
                 display.setTeleportDuration(2);
@@ -100,9 +105,9 @@ public final class SkinDeepRenderer {
         RenderedModel model = new RenderedModel(target.getUniqueId(), displays,
                 origin.getWorld().getUID(), origin.clone(), origin.getYaw());
         if (hideOriginalPlayer) {
-            // Hide the vanilla player entity from every client, including its owner.
-            // The voxel ItemDisplays are separately hidden from the owner above.
+            // The local client keeps rendering its own player model; hide it from other viewers.
             for (Player viewer : Bukkit.getOnlinePlayers()) {
+                if (viewer.getUniqueId().equals(target.getUniqueId())) continue;
                 viewer.hidePlayer(plugin, target);
                 model.hiddenViewerIds.add(viewer.getUniqueId());
             }
@@ -136,13 +141,19 @@ public final class SkinDeepRenderer {
         }
     }
 
-    public void hideRenderedTargetsFrom(Player viewer) {
+    public void updateViewer(Player viewer, boolean hideOriginalPlayer) {
         for (RenderedModel model : rendered.values()) {
             if (model.playerId.equals(viewer.getUniqueId())) continue;
             Player target = Bukkit.getPlayer(model.playerId);
-            if (target != null && target.isOnline()) {
+            if (target != null && target.isOnline() && hideOriginalPlayer) {
                 viewer.hidePlayer(plugin, target);
                 model.hiddenViewerIds.add(viewer.getUniqueId());
+            }
+            for (PixelDisplay pixelDisplay : model.displays) {
+                var entity = Bukkit.getEntity(pixelDisplay.entityId());
+                if (entity instanceof ItemDisplay display && display.isValid()) {
+                    viewer.showEntity(plugin, display);
+                }
             }
         }
     }
@@ -383,17 +394,20 @@ public final class SkinDeepRenderer {
         }).clone();
     }
 
-    private static Vector3f pixelPosition(SkinModelLayout.FacePixel pixel,
+    static Vector3f pixelPosition(SkinModelLayout.FacePixel pixel,
                                          SkinModelLayout layout) {
         SkinModelLayout.FaceUv face = pixel.face();
         Dimensions dimensions = dimensions(face.part(), layout.slimArms());
-        float halfWidth = dimensions.width / 2.0f;
-        float halfHeight = dimensions.height / 2.0f;
-        float halfDepth = dimensions.depth / 2.0f;
+        float inflate = face.inflate();
+        // Minecraft inflates the whole cuboid, not just the face normal.
+        float halfWidth = dimensions.width / 2.0f + inflate;
+        float halfHeight = dimensions.height / 2.0f + inflate;
+        float halfDepth = dimensions.depth / 2.0f + inflate;
         float x;
         float y = halfHeight - pixel.localY() - 0.5f;
         float z;
-        float offset = face.inflate() + 0.5f;
+        // The voxel extends half a texel beyond the expanded cuboid surface.
+        float offset = 0.5f;
 
         switch (face.face()) {
             case FRONT -> {
@@ -432,11 +446,11 @@ public final class SkinDeepRenderer {
             case HEAD -> centerY = 1.75f;
             case BODY -> centerY = 1.125f;
             case RIGHT_ARM -> {
-                centerX = -(0.25f + halfWidth * PIXEL);
+                centerX = -(0.25f + dimensions.width / 2.0f * PIXEL);
                 centerY = 1.125f;
             }
             case LEFT_ARM -> {
-                centerX = 0.25f + halfWidth * PIXEL;
+                centerX = 0.25f + dimensions.width / 2.0f * PIXEL;
                 centerY = 1.125f;
             }
             case RIGHT_LEG -> {
