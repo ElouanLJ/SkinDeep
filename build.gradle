@@ -8,15 +8,10 @@ version = '0.1.0-SNAPSHOT'
 repositories {
     mavenCentral()
     maven { url = 'https://repo.papermc.io/repository/maven-public/' }
-    maven {
-        name = 'eaglercraft'
-        url = uri('https://repo.lax1dude.net/repository/releases/')
-    }
 }
 
 dependencies {
     compileOnly 'io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT'
-    compileOnly 'net.lax1dude.eaglercraft.backend:api-bukkit:1.1.0'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
 }
 
