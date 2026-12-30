@@ -1,0 +1,272 @@
+package fr.skindepth.skin;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Transformation;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * First server-side renderer prototype.
+ *
+ * Each visible skin texel is represented by a tiny tinted item display.
+ * The resource pack supplies the white cube model; the leather dye component
+ * carries the texel's RGB value.
+ */
+public final class SkinDeepRenderer {
+    private static final float PIXEL = 1.0f / 16.0f;
+    private static final Transformation PIXEL_TRANSFORM = new Transformation(
+            new Vector3f(), new Quaternionf(), new Vector3f(PIXEL), new Quaternionf());
+
+    private final JavaPlugin plugin;
+    private final Map<UUID, RenderedModel> rendered = new HashMap<>();
+    private final Map<Integer, ItemStack> coloredItems = new HashMap<>();
+
+    public SkinDeepRenderer(JavaPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public int render(Player target, SkinModelLayout layout,
+                      List<SkinModelLayout.FacePixel> pixels, int maximumPixels) {
+        if (pixels.size() > maximumPixels) {
+            throw new IllegalArgumentException("Ce skin demande " + pixels.size()
+                    + " cubes, au-dessus de la limite configurée (" + maximumPixels + ").");
+        }
+        clear(target.getUniqueId());
+
+        Location origin = target.getLocation();
+        World world = origin.getWorld();
+        List<PixelDisplay> displays = new ArrayList<>(pixels.size());
+
+        try {
+            for (SkinModelLayout.FacePixel pixel : pixels) {
+                Vector3f local = pixelPosition(pixel, layout);
+                Location location = worldLocation(origin, local, origin.getYaw());
+                ItemDisplay display = world.spawn(location, ItemDisplay.class);
+                display.setItemStack(itemFor(pixel.argb()));
+                display.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                display.setTransformation(PIXEL_TRANSFORM);
+                display.setInterpolationDuration(0);
+                display.setTeleportDuration(2);
+                display.setBrightness(new Display.Brightness(15, 15));
+                display.setShadowRadius(0.0f);
+                display.setShadowStrength(0.0f);
+                display.setViewRange(1.0f);
+                display.setGravity(false);
+                display.setInvulnerable(true);
+                display.setPersistent(false);
+                displays.add(new PixelDisplay(display.getUniqueId(), local));
+            }
+        } catch (RuntimeException exception) {
+            for (PixelDisplay pixelDisplay : displays) {
+                var entity = Bukkit.getEntity(pixelDisplay.entityId());
+                if (entity != null) entity.remove();
+            }
+            throw exception;
+        }
+
+        RenderedModel model = new RenderedModel(target.getUniqueId(), displays,
+                origin.getWorld().getUID(), origin.clone(), origin.getYaw());
+        model.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> follow(model), 2L, 2L);
+        rendered.put(target.getUniqueId(), model);
+        return displays.size();
+    }
+
+    public void clear(UUID playerId) {
+        RenderedModel model = rendered.remove(playerId);
+        if (model == null) return;
+        if (model.task != null) model.task.cancel();
+        for (PixelDisplay pixelDisplay : model.displays) {
+            var entity = Bukkit.getEntity(pixelDisplay.entityId());
+            if (entity != null) entity.remove();
+        }
+    }
+
+    public void clearAll() {
+        for (UUID playerId : List.copyOf(rendered.keySet())) clear(playerId);
+        coloredItems.clear();
+    }
+
+    public boolean isRendered(UUID playerId) {
+        return rendered.containsKey(playerId);
+    }
+
+    private void follow(RenderedModel model) {
+        Player target = Bukkit.getPlayer(model.playerId);
+        if (target == null || !target.isOnline()) {
+            clear(model.playerId);
+            return;
+        }
+
+        Location current = target.getLocation();
+        if (!current.getWorld().getUID().equals(model.worldId)) {
+            clear(model.playerId);
+            return;
+        }
+        float yaw = current.getYaw();
+        if (model.lastOrigin.getWorld().equals(current.getWorld())
+                && model.lastOrigin.distanceSquared(current) < 0.0004
+                && Math.abs(angleDifference(model.lastYaw, yaw)) < 0.5f) {
+            return;
+        }
+
+        for (PixelDisplay pixelDisplay : model.displays) {
+            var entity = Bukkit.getEntity(pixelDisplay.entityId());
+            if (entity instanceof ItemDisplay display && display.isValid()) {
+                display.teleport(worldLocation(current, pixelDisplay.localPosition(), yaw));
+            }
+        }
+        model.lastOrigin = current.clone();
+        model.lastYaw = yaw;
+    }
+
+    private ItemStack itemFor(int argb) {
+        int rgb = argb & 0x00FFFFFF;
+        return coloredItems.computeIfAbsent(rgb, color -> {
+            ItemStack item = new ItemStack(Material.LEATHER_HORSE_ARMOR);
+            ItemMeta rawMeta = item.getItemMeta();
+            if (!(rawMeta instanceof LeatherArmorMeta meta)) {
+                throw new IllegalStateException("Impossible de créer une armure en cuir teintée.");
+            }
+            meta.setColor(Color.fromRGB((color >>> 16) & 0xFF,
+                    (color >>> 8) & 0xFF, color & 0xFF));
+            meta.setItemModel(new org.bukkit.NamespacedKey(plugin, "pixel"));
+            meta.setHideTooltip(true);
+            item.setItemMeta(meta);
+            return item;
+        }).clone();
+    }
+
+    private static Vector3f pixelPosition(SkinModelLayout.FacePixel pixel,
+                                         SkinModelLayout layout) {
+        SkinModelLayout.FaceUv face = pixel.face();
+        Dimensions dimensions = dimensions(face.part(), layout.slimArms());
+        float halfWidth = dimensions.width / 2.0f;
+        float halfHeight = dimensions.height / 2.0f;
+        float halfDepth = dimensions.depth / 2.0f;
+        float x;
+        float y = halfHeight - pixel.localY() - 0.5f;
+        float z;
+        float offset = face.inflate() + 0.5f;
+
+        switch (face.face()) {
+            case FRONT -> {
+                x = -halfWidth + pixel.localX() + 0.5f;
+                z = halfDepth + offset;
+            }
+            case BACK -> {
+                x = halfWidth - pixel.localX() - 0.5f;
+                z = -halfDepth - offset;
+            }
+            case RIGHT -> {
+                x = halfWidth + offset;
+                z = halfDepth - pixel.localX() - 0.5f;
+            }
+            case LEFT -> {
+                x = -halfWidth - offset;
+                z = -halfDepth + pixel.localX() + 0.5f;
+            }
+            case TOP -> {
+                x = -halfWidth + pixel.localX() + 0.5f;
+                y = halfHeight + offset;
+                z = -halfDepth + pixel.localY() + 0.5f;
+            }
+            case BOTTOM -> {
+                x = -halfWidth + pixel.localX() + 0.5f;
+                y = -halfHeight - offset;
+                z = halfDepth - pixel.localY() - 0.5f;
+            }
+            default -> throw new IllegalStateException("Face inconnue : " + face.face());
+        }
+
+        float centerX = 0.0f;
+        float centerY = 0.0f;
+        float centerZ = 0.0f;
+        switch (face.part()) {
+            case HEAD -> centerY = 1.75f;
+            case BODY -> centerY = 1.125f;
+            case RIGHT_ARM -> {
+                centerX = -0.375f;
+                centerY = 1.125f;
+            }
+            case LEFT_ARM -> {
+                centerX = 0.375f;
+                centerY = 1.125f;
+            }
+            case RIGHT_LEG -> {
+                centerX = -0.125f;
+                centerY = 0.375f;
+            }
+            case LEFT_LEG -> {
+                centerX = 0.125f;
+                centerY = 0.375f;
+            }
+        }
+
+        return new Vector3f(centerX + x * PIXEL, centerY + y * PIXEL,
+                centerZ + z * PIXEL);
+    }
+
+    private static Dimensions dimensions(SkinModelLayout.Part part, boolean slimArms) {
+        return switch (part) {
+            case HEAD -> new Dimensions(8, 8, 8);
+            case BODY -> new Dimensions(8, 12, 4);
+            case RIGHT_ARM, LEFT_ARM -> new Dimensions(slimArms ? 3 : 4, 12, 4);
+            case RIGHT_LEG, LEFT_LEG -> new Dimensions(4, 12, 4);
+        };
+    }
+
+    private static Location worldLocation(Location origin, Vector3f local, float yaw) {
+        double radians = Math.toRadians(yaw);
+        double cos = Math.cos(radians);
+        double sin = Math.sin(radians);
+        double worldX = local.x * cos - local.z * sin;
+        double worldZ = local.x * sin + local.z * cos;
+        return origin.clone().add(worldX, local.y, worldZ);
+    }
+
+    private static float angleDifference(float first, float second) {
+        float difference = (second - first) % 360.0f;
+        if (difference > 180.0f) difference -= 360.0f;
+        if (difference < -180.0f) difference += 360.0f;
+        return difference;
+    }
+
+    private record Dimensions(float width, float height, float depth) { }
+    private record PixelDisplay(UUID entityId, Vector3f localPosition) { }
+
+    private static final class RenderedModel {
+        private final UUID playerId;
+        private final List<PixelDisplay> displays;
+        private final UUID worldId;
+        private Location lastOrigin;
+        private float lastYaw;
+        private BukkitTask task;
+
+        private RenderedModel(UUID playerId, List<PixelDisplay> displays,
+                              UUID worldId, Location lastOrigin, float lastYaw) {
+            this.playerId = playerId;
+            this.displays = List.copyOf(displays);
+            this.worldId = worldId;
+            this.lastOrigin = lastOrigin;
+            this.lastYaw = lastYaw;
+        }
+    }
+}
