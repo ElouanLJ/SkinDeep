@@ -25,11 +25,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - name: Build plugin
-        run: gradle clean build
-      - name: Upload plugin JAR
+      - name: Build plugin and resource pack
+        run: gradle clean build resourcePack
+      - name: Upload plugin JAR and resource pack
         uses: actions/upload-artifact@v4
         with:
           name: SkinDeep-${{ github.sha }}
-          path: build/libs/*.jar
+          path: |
+            build/libs/*.jar
+            build/distributions/SkinDeep-resource-pack.zip
           if-no-files-found: error
