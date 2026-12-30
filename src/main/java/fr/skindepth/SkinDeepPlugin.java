@@ -9,6 +9,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.profile.PlayerTextures;
 
 import java.net.URI;
 import java.net.URL;
@@ -56,7 +57,9 @@ public final class SkinDeepPlugin extends JavaPlugin {
             return true;
         }
 
-        URL skinUrl = target.getPlayerProfile().getTextures().getSkin();
+        PlayerTextures textures = target.getPlayerProfile().getTextures();
+        URL skinUrl = textures.getSkin();
+        PlayerTextures.SkinModel skinModel = textures.getSkinModel();
         if (skinUrl == null) {
             sender.sendMessage(ChatColor.RED + "Aucun skin personnalisé n'est disponible pour " + target.getName() + ".");
             return true;
@@ -80,19 +83,22 @@ public final class SkinDeepPlugin extends JavaPlugin {
                 sender.sendMessage(ChatColor.RED + "Impossible de lire ce skin : " + cause.getMessage());
                 return;
             }
-            sendTextureReport(sender, targetName, texture);
+            sendTextureReport(sender, targetName, texture, skinModel);
         }));
         return true;
     }
 
-    private void sendTextureReport(CommandSender sender, String playerName, SkinTexture texture) {
+    private void sendTextureReport(CommandSender sender, String playerName, SkinTexture texture,
+                                   PlayerTextures.SkinModel skinModel) {
         sender.sendMessage(ChatColor.GREEN + "Skin de " + playerName + " chargé avec succès.");
         sender.sendMessage(ChatColor.GRAY + "Texture : " + texture.width() + "x" + texture.height());
         sender.sendMessage(ChatColor.GRAY + "Pixels non transparents : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", texture.opaquePixelCount()));
 
-        SkinModelLayout layout = texture.height() == 32
+        boolean legacy = texture.height() == 32;
+        boolean slimArms = !legacy && skinModel == PlayerTextures.SkinModel.SLIM;
+        SkinModelLayout layout = legacy
                 ? SkinModelLayout.legacy()
-                : SkinModelLayout.modern(false);
+                : SkinModelLayout.modern(slimArms);
         var mappedPixels = layout.mapVisiblePixels(texture);
         long basePixels = mappedPixels.stream()
                 .filter(pixel -> pixel.face().layer() == SkinModelLayout.Layer.BASE)
@@ -102,7 +108,8 @@ public final class SkinDeepPlugin extends JavaPlugin {
         sender.sendMessage(ChatColor.GRAY + "Pixels associés au modèle : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", mappedPixels.size()));
         sender.sendMessage(ChatColor.GRAY + "Couche principale : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", basePixels)
                 + ChatColor.GRAY + " | Couche extérieure : " + ChatColor.WHITE + String.format(Locale.ROOT, "%,d", outerPixels));
-        sender.sendMessage(ChatColor.YELLOW + "Modèle Steve utilisé par défaut pour les skins 64x64 ; le choix Alex sera ajouté ensuite.");
+        sender.sendMessage(ChatColor.GRAY + "Modèle : " + ChatColor.WHITE
+                + (legacy ? "ancien modèle" : slimArms ? "Alex (bras fins)" : "Steve (bras classiques)"));
         sender.sendMessage(ChatColor.YELLOW + "Le rendu 3D reste à implémenter.");
     }
 }
