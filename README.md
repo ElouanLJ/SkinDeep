@@ -42,6 +42,7 @@ GitHub Actions builds both files and uploads them together as a workflow artifac
 - A tiny deterministic offset separates individual voxels so the skin reads as a loose swarm rather than a perfectly solid shell.
 - During sprinting, a small randomized portion of the voxels trails behind the player's movement.
 - Upward movement stretches the swarm vertically to suggest the body catching up during a jump.
+- Sneaking smoothly compresses the whole voxel model into an approximately one-block cube; standing restores the normal body shape.
 - The maximum number of cubes is configurable with `renderer.maximum-pixels` in `plugins/SkinDeep/config.yml` (default: 1400).
 
 ### Resource pack setup
