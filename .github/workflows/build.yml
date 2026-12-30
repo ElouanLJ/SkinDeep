@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -27,7 +27,7 @@ jobs:
           gradle-version: '8.10.2'
       - name: Build plugin and resource pack
         run: gradle clean build resourcePack
-      - name: Upload plugin JAR and resource pack
+      - name: Upload plugin JAR and resource pack as workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: SkinDeep-${{ github.sha }}
@@ -35,3 +35,17 @@ jobs:
             build/libs/*.jar
             build/distributions/SkinDeep-resource-pack.zip
           if-no-files-found: error
+      - name: Publish latest downloadable release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: SkinDeep - dernière version
+          target_commitish: main
+          prerelease: true
+          make_latest: false
+          draft: false
+          overwrite_files: true
+          files: |
+            build/libs/*.jar
+            build/distributions/SkinDeep-resource-pack.zip
