@@ -67,6 +67,8 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             sender.sendMessage(ChatColor.GOLD + "SkinDeep " + ChatColor.GRAY + getPluginMeta().getVersion());
             sender.sendMessage(ChatColor.YELLOW + "/skindeep inspect [joueur]" + ChatColor.GRAY + " - analyse un skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep render [joueur]" + ChatColor.GRAY + " - affiche les cubes du skin");
+            sender.sendMessage(ChatColor.YELLOW + "/skindeep inspecturl <url-https> [joueur]" + ChatColor.GRAY + " - analyse un skin depuis une URL PNG");
+            sender.sendMessage(ChatColor.YELLOW + "/skindeep renderurl <url-https> [joueur]" + ChatColor.GRAY + " - affiche un skin depuis une URL PNG");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep clear [joueur]" + ChatColor.GRAY + " - recompose le skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep pack" + ChatColor.GRAY + " - envoie le resource pack aux joueurs");
             return true;
@@ -80,6 +82,17 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             case "render" -> {
                 Player target = findTarget(sender, args, 1);
                 if (target != null) loadSkin(sender, target, true);
+            }
+            case "inspecturl", "renderurl" -> {
+                if (args.length < 2 || args.length > 3) {
+                    sender.sendMessage(ChatColor.RED + "Utilisation : /skindeep " + args[0].toLowerCase(Locale.ROOT)
+                            + " <url-https> [joueur]");
+                    return true;
+                }
+                Player target = findTarget(sender, args, 2);
+                if (target != null) {
+                    loadSkinFromUrl(sender, target, args[1], args[0].equalsIgnoreCase("renderurl"));
+                }
             }
             case "clear" -> {
                 Player target = findTarget(sender, args, 1);
