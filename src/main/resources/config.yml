@@ -1,0 +1,7 @@
+# URL publique du resource pack SkinDeep (ZIP).
+# Héberge le fichier SkinDeep-resource-pack.zip généré par Gradle, puis indique son URL HTTPS.
+resource-pack-url: ""
+
+# Nombre maximal de cubes par joueur pour éviter de surcharger le serveur.
+renderer:
+  maximum-pixels: 1400
