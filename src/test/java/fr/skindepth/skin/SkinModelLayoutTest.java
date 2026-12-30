@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
 import java.util.List;
-import org.joml.Vector3f;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -200,14 +199,14 @@ class SkinModelLayoutTest {
                 .stream().filter(face -> face.face() == SkinModelLayout.Face.FRONT)
                 .findFirst().orElseThrow();
 
-        Vector3f base = SkinDeepRenderer.pixelPosition(
-                new SkinModelLayout.FacePixel(baseFront, 0, 0, 0xFFFFFFFF), layout);
-        Vector3f outer = SkinDeepRenderer.pixelPosition(
-                new SkinModelLayout.FacePixel(outerFront, 0, 0, 0xFFFFFFFF), layout);
+        SkinVoxelGeometry.Position base = SkinVoxelGeometry.position(
+                new SkinModelLayout.FacePixel(baseFront, 0, 0, 0xFFFFFFFF), false);
+        SkinVoxelGeometry.Position outer = SkinVoxelGeometry.position(
+                new SkinModelLayout.FacePixel(outerFront, 0, 0, 0xFFFFFFFF), false);
 
-        assertEquals(-0.5f / 16.0f, outer.x - base.x, 0.0001f);
-        assertEquals(0.5f / 16.0f, outer.y - base.y, 0.0001f);
-        assertEquals(0.5f / 16.0f, outer.z - base.z, 0.0001f);
+        assertEquals(-0.5f / 16.0f, outer.x() - base.x(), 0.0001f);
+        assertEquals(0.5f / 16.0f, outer.y() - base.y(), 0.0001f);
+        assertEquals(0.5f / 16.0f, outer.z() - base.z(), 0.0001f);
     }
 
     private static SkinModelLayout.FacePixel findPixel(
