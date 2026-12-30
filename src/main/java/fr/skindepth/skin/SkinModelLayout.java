@@ -117,7 +117,7 @@ public final class SkinModelLayout {
         return slimArms;
     }
 
-    public boolean legacy() {
+    public boolean isLegacy() {
         return legacy;
     }
 
