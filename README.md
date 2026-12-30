@@ -33,6 +33,11 @@ GitHub Actions builds both files and uploads them together as a workflow artifac
 - The resource pack defines one white cube model. The plugin applies the texel's RGB value through the vanilla dyed-item tint component.
 - The renderer supports modern 64x64 skins, classic/slim arms, legacy 64x32 skins, the legacy head hat layer, and mirrored legacy left limbs.
 - The model follows the player's position and yaw.
+- The voxel limbs rotate around the shoulder and hip pivots instead of sliding independently.
+- Ground movement drives alternating arm/leg swing; sprinting changes the cadence and amplitude.
+- Sneaking bends the body and lowers the model; the head follows the player's look pitch.
+- Swimming uses a horizontal body pose with alternating limb strokes.
+- Elytra flight uses a horizontal pose with the arms spread.
 - The maximum number of cubes is configurable with `renderer.maximum-pixels` in `plugins/SkinDeep/config.yml` (default: 1400).
 
 ### Resource pack setup
@@ -48,12 +53,12 @@ The pack is made for Java Edition 1.21.11 (resource pack format 75). Bedrock cli
 
 This is the first visual renderer prototype, not the finished transformation system:
 
-- Arms and legs currently stay in their neutral pose; limb swing and body animation are not implemented yet.
-- The original player entity remains visible underneath the pixel shell for now.
+- Animations are reconstructed from server-visible player states. Paper does not expose the exact client-side vanilla model-part matrices, so timing and poses can differ slightly from the native client animation.
+- Complex client-only animation details are not yet reproduced exactly; a client companion mod would be needed to read the actual rendered model transforms.
 - Partially transparent overlay texels are currently displayed as opaque colored cubes.
 - Each skin pixel is a separate display entity. Large numbers of simultaneously rendered players can therefore be expensive; use the configured cube limit and test server performance.
 - Exact appearance must still be verified in a real 1.21.11 client with the resource pack accepted.
 
 ## Development status
 
-Skin loading, UV mapping, automated mapping tests, a first RGB cube model, and a position/yaw-following renderer are implemented. The next steps are real-client visual validation, limb animation, and safe replacement/hiding of the original player model.
+Skin loading, UV mapping, automated mapping tests, RGB cube rendering, player following, original-player hiding, and state-driven movement poses are implemented. The renderer still needs validation in a real 1.21.11 client with the resource pack enabled.
