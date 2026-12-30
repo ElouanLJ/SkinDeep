@@ -165,4 +165,36 @@ class SkinModelLayoutTest {
                 .orElseThrow();
     }
 
+
+    @Test
+    void legacyMirroringSwapsLeftAndRightSideFaces() {
+        BufferedImage image = new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 32; y++) {
+            for (int x = 0; x < 64; x++) {
+                image.setRGB(x, y, 0xFF000000 | (x << 8) | y);
+            }
+        }
+
+        SkinTexture texture = new SkinTexture(image);
+        SkinModelLayout layout = SkinModelLayout.legacy();
+        List<SkinModelLayout.FacePixel> pixels = layout.mapVisiblePixels(texture);
+
+        SkinModelLayout.FaceUv rightArmLeftSide = layout.faces(
+                        SkinModelLayout.Part.RIGHT_ARM, SkinModelLayout.Layer.BASE)
+                .stream().filter(face -> face.face() == SkinModelLayout.Face.LEFT)
+                .findFirst().orElseThrow();
+        SkinModelLayout.FaceUv leftArmRightSide = layout.faces(
+                        SkinModelLayout.Part.LEFT_ARM, SkinModelLayout.Layer.BASE)
+                .stream().filter(face -> face.face() == SkinModelLayout.Face.RIGHT)
+                .findFirst().orElseThrow();
+
+        SkinModelLayout.FacePixel mirrored = pixels.stream()
+                .filter(pixel -> pixel.face().equals(leftArmRightSide))
+                .filter(pixel -> pixel.localX() == 0 && pixel.localY() == 0)
+                .findFirst().orElseThrow();
+
+        int expectedSourceX = rightArmLeftSide.u() + rightArmLeftSide.width() - 1;
+        assertEquals(image.getRGB(expectedSourceX, rightArmLeftSide.v()), mirrored.argb());
+    }
+
 }
