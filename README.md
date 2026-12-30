@@ -7,39 +7,53 @@ A standalone Paper plugin inspired by the pixel-based transformations of the Ski
 - Minecraft server: Paper 1.21.11
 - Java: 21
 - Build: Gradle
-- Runtime dependencies: none
+- Runtime plugin dependencies: none
+- Client requirement: the included resource pack is required to display the custom colored cubes.
 
 ## Build
 
 ```bash
-gradle clean build
+gradle clean build resourcePack
 ```
 
-The plugin JAR is generated in `build/libs/`.
+The plugin JAR is generated in `build/libs/` and the client resource pack in `build/distributions/SkinDeep-resource-pack.zip`.
 
-GitHub Actions builds the project on pushes and pull requests to `main`, then uploads the JAR as a workflow artifact.
+GitHub Actions builds both files and uploads them together as a workflow artifact.
 
-## Current implementation
+## Commands
 
-- Reads the skin URL and skin model from a connected player's Paper profile.
-- Downloads and validates PNG skin textures (64×64 modern or 64×32 legacy).
-- Extracts non-transparent texels and maps them to the six faces of the player model.
-- Supports classic (Steve) and slim (Alex) arm layouts for modern skins.
-- Supports the legacy 64×32 layout, including the head-only hat layer and mirrored left limbs.
-- Keeps base and outer skin layers separate in the mapped pixel data.
-- `/skindeep inspect [joueur]` reports the texture format, model, and mapped pixel counts.
-- JUnit tests cover UV bounds, classic/slim arm widths, transparency, exact ARGB preservation, the legacy hat layer, and left-limb mirroring.
+- `/skindeep inspect [player]`: analyzes a connected player's skin.
+- `/skindeep render [player]`: creates the pixel-cube model.
+- `/skindeep clear [player]`: removes that player's rendered model.
+- `/skindeep pack`: sends the configured resource pack to all online players.
+
+## Renderer prototype
+
+- Each visible skin texel becomes a small `ItemDisplay` cube.
+- The resource pack defines one white cube model. The plugin applies the texel's RGB value through the vanilla dyed-item tint component.
+- The renderer supports modern 64x64 skins, classic/slim arms, legacy 64x32 skins, the legacy head hat layer, and mirrored legacy left limbs.
+- The model follows the player's position and yaw.
+- The maximum number of cubes is configurable with `renderer.maximum-pixels` in `plugins/SkinDeep/config.yml` (default: 1400).
+
+### Resource pack setup
+
+1. Build the project or download the `SkinDeep-resource-pack.zip` artifact from GitHub Actions.
+2. Host that ZIP at a public HTTPS URL.
+3. Put the URL in `plugins/SkinDeep/config.yml` under `resource-pack-url`.
+4. Restart the server. Players joining will receive the pack; `/skindeep pack` resends it to everyone online.
+
+The pack is made for Java Edition 1.21.11 (resource pack format 75). Bedrock clients do not support this custom item model.
 
 ## Current limitations
 
-The 3D renderer, animation, and player-visible synchronization are not implemented yet.
+This is the first visual renderer prototype, not the finished transformation system:
 
-A normal Paper plugin cannot simply assign an arbitrary RGB skin texture to each vanilla display entity. Display entities use Minecraft client-side item or block models and textures; their tint options do not provide a general per-pixel replacement for a player's skin. The rendering approach must solve both exact texture colors and visibility to every player before it can be considered complete.
+- Arms and legs currently stay in their neutral pose; limb swing and body animation are not implemented yet.
+- The original player entity remains visible underneath the pixel shell for now.
+- Partially transparent overlay texels are currently displayed as opaque colored cubes.
+- Each skin pixel is a separate display entity. Large numbers of simultaneously rendered players can therefore be expensive; use the configured cube limit and test server performance.
+- Exact appearance must still be verified in a real 1.21.11 client with the resource pack accepted.
 
-## Roadmap
+## Development status
 
-1. Validate model UV mapping against reference skins, including legacy and slim models.
-2. Select a rendering architecture that can preserve arbitrary skin colors.
-3. Implement pixel geometry, movement, and synchronization.
-4. Add disassembly and reassembly animations.
-5. Benchmark entity count and update cost with multiple viewers.
+Skin loading, UV mapping, automated mapping tests, a first RGB cube model, and a position/yaw-following renderer are implemented. The next steps are real-client visual validation, limb animation, and safe replacement/hiding of the original player model.
