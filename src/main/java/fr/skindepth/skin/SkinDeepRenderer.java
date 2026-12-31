@@ -262,8 +262,42 @@ public final class SkinDeepRenderer {
                 animatedPosition.lerp(compactShape, model.compactBlend);
 
                 Vector3f activationCenter = new Vector3f(0.0f, 0.9f, 0.0f);
-                Vector3f swarmPosition = activationCenter.lerp(animatedPosition, progress);
-                display.teleport(worldLocation(renderOrigin, swarmPosition, yaw));
+                Vector3f swarmTarget = activationCenter.lerp(animatedPosition, progress);
+                ParticleState particle = model.particleStates.get(pixelDisplay.entityId());
+                if (particle == null) {
+                    particle = new ParticleState(swarmTarget);
+                    model.particleStates.put(pixelDisplay.entityId(), particle);
+                }
+
+                if (activating || model.reassembling) {
+                    // Independent spring-driven voxel motion, inspired by the
+                    // original mod's per-voxel Swarm integration.
+                    final float dt = 0.1f;
+                    float dx = swarmTarget.x - particle.position.x;
+                    float dy = swarmTarget.y - particle.position.y;
+                    float dz = swarmTarget.z - particle.position.z;
+                    float spring = model.reassembling ? 19.0f : 13.0f;
+                    float turbulence = model.reassembling ? 0.035f : 0.11f;
+                    float phase = model.animationPhase + particle.phase;
+                    particle.velocity.x = (particle.velocity.x + dx * spring * dt
+                            + (float) Math.sin(phase * 1.7f) * turbulence * dt) * 0.76f;
+                    particle.velocity.y = (particle.velocity.y + dy * spring * dt
+                            + (float) Math.cos(phase * 1.3f) * turbulence * dt) * 0.76f;
+                    particle.velocity.z = (particle.velocity.z + dz * spring * dt
+                            + (float) Math.sin(phase * 1.1f + particle.phase) * turbulence * dt) * 0.76f;
+                    particle.position.add(particle.velocity.x * dt,
+                            particle.velocity.y * dt, particle.velocity.z * dt);
+                    if (particle.position.distanceSquared(swarmTarget) < 0.0004f
+                            && particle.velocity.lengthSquared() < 0.0004f) {
+                        particle.position.set(swarmTarget);
+                        particle.velocity.zero();
+                    }
+                } else {
+                    particle.position.set(swarmTarget);
+                    particle.velocity.zero();
+                }
+
+                display.teleport(worldLocation(renderOrigin, particle.position, yaw));
             }
         }
         model.lastOrigin = current.clone();
@@ -401,6 +435,7 @@ public final class SkinDeepRenderer {
         private Pose lastPose;
         private BukkitTask task;
         private final java.util.Set<UUID> hiddenViewerIds = new java.util.HashSet<>();
+        private final Map<UUID, ParticleState> particleStates = new HashMap<>();
 
         private RenderedModel(UUID playerId, List<PixelDisplay> displays,
                               UUID worldId, Location lastOrigin, float lastYaw) {
@@ -409,6 +444,31 @@ public final class SkinDeepRenderer {
             this.worldId = worldId;
             this.lastOrigin = lastOrigin;
             this.lastYaw = lastYaw;
+            for (PixelDisplay pixel : displays) {
+                long seed = pixel.entityId().getMostSignificantBits()
+                        ^ pixel.entityId().getLeastSignificantBits();
+                float spreadX = (noise(seed) - 0.5f) * 0.72f;
+                float spreadY = (noise(seed + 0x632BE59BD9B4E019L) - 0.5f) * 0.72f;
+                float spreadZ = (noise(seed + 0x94D049BB133111EBL) - 0.5f) * 0.72f;
+                float phase = noise(seed + 0xD1B54A32D192ED03L) * 6.2831855f;
+                Vector3f spawn = new Vector3f(spreadX, 0.9f + spreadY, spreadZ);
+                particleStates.put(pixel.entityId(), new ParticleState(spawn, phase));
+            }
+        }
+    }
+
+    private static final class ParticleState {
+        private final Vector3f position;
+        private final Vector3f velocity = new Vector3f();
+        private final float phase;
+
+        private ParticleState(Vector3f position) {
+            this(position, 0.0f);
+        }
+
+        private ParticleState(Vector3f position, float phase) {
+            this.position = new Vector3f(position);
+            this.phase = phase;
         }
     }
 }
