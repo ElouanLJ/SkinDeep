@@ -8,6 +8,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -18,7 +19,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.Locale;
 import java.util.concurrent.CompletionException;
 
-public final class SkinDeepPlugin extends JavaPlugin implements Listener {
+public final class SkinDeepPlugin extends JavaPlugin implements Listener, TabCompleter {
     private SkinTextureLoader textureLoader;
     private SkinDeepRenderer renderer;
 
@@ -30,7 +31,7 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("SkinDeep " + getPluginMeta().getVersion() + " enabled.");
         getLogger().info("Source des skins : services officiels Mojang uniquement.");
-        if (getCommand("skindeep") != null) getCommand("skindeep").setExecutor(this::handleCommand);
+        if (getCommand("skindeep") != null) {\n            getCommand("skindeep").setExecutor(this::handleCommand);\n            getCommand("skindeep").setTabCompleter(this);\n        }
     }
 
     @Override
@@ -49,6 +50,34 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         renderer.clear(event.getPlayer().getUniqueId());
+    }
+
+
+    @Override
+    public java.util.List<String> onTabComplete(CommandSender sender, Command command,
+                                                 String alias, String[] args) {
+        if (args.length == 1) {
+            java.util.List<String> subcommands = new java.util.ArrayList<>(
+                    java.util.List.of("toggle"));
+            if (sender.hasPermission("skindeep.admin")) {
+                subcommands.addAll(java.util.List.of("inspect", "render", "testvoxels", "clear", "pack"));
+            }
+            return filterCompletions(subcommands, args[0]);
+        }
+        if (args.length == 2 && sender.hasPermission("skindeep.admin")
+                && java.util.Set.of("inspect", "render", "testvoxels", "clear")
+                .contains(args[0].toLowerCase(Locale.ROOT))) {
+            return filterCompletions(Bukkit.getOnlinePlayers().stream()
+                    .map(Player::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList(), args[1]);
+        }
+        return java.util.Collections.emptyList();
+    }
+
+    private java.util.List<String> filterCompletions(java.util.List<String> candidates, String input) {
+        String prefix = input.toLowerCase(Locale.ROOT);
+        return candidates.stream()
+                .filter(candidate -> candidate.toLowerCase(Locale.ROOT).startsWith(prefix))
+                .toList();
     }
 
     private boolean handleCommand(CommandSender sender, Command command, String label, String[] args) {
