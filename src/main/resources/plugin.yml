@@ -3,17 +3,13 @@ version: '${version}'
 main: fr.skindepth.SkinDeepPlugin
 api-version: '1.21.11'
 author: ElouanLJ
-description: A Paper implementation inspired by Skin Deep's skin-pixel transformations.
-softdepend: [EaglercraftXServer]
+description: Toggle your Minecraft skin into blue voxels.
 commands:
   skindeep:
-    description: SkinDeep plugin and renderer commands.
-    usage: /skindeep
+    description: Toggle your own blue voxel skin.
+    usage: /skindeep toggle
     permission: skindeep.use
 permissions:
   skindeep.use:
     description: Allows players to toggle their own voxel form.
     default: true
-  skindeep.admin:
-    description: Allows access to SkinDeep administration and rendering commands.
-    default: op
