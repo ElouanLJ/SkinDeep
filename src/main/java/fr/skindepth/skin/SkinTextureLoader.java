@@ -98,7 +98,9 @@ public final class SkinTextureLoader {
                                 "Mojang n'a fourni aucune URL de skin officielle."));
                     }
                     boolean slim = SLIM_MODEL.matcher(decoded).find();
-                    // Mojang has historically returned texture URLs with either http or https.\n                    // Always download over HTTPS, regardless of the scheme in the signed profile.\n                    URI textureUri = URI.create("https://textures.minecraft.net/texture/" + urlMatcher.group(1));\n                    return downloadPng(textureUri).thenApply(bytes -> {
+                    // Accept either scheme in Mojang metadata, but always fetch via HTTPS.
+                    URI textureUri = URI.create("https://textures.minecraft.net/texture/" + urlMatcher.group(1));
+                    return downloadPng(textureUri).thenApply(bytes -> {
                         try {
                             SkinTexture texture = decode(bytes);
                             saveCache(key, bytes, slim);
