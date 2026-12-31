@@ -58,6 +58,7 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
     private boolean handleCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
             sender.sendMessage(ChatColor.GOLD + "SkinDeep " + ChatColor.GRAY + getPluginMeta().getVersion());
+            sender.sendMessage(ChatColor.YELLOW + "/skindeep toggle" + ChatColor.GRAY + " - active ou désactive ton rendu voxel");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep inspect [joueur]" + ChatColor.GRAY + " - analyse un skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep render [joueur]" + ChatColor.GRAY + " - affiche les cubes du skin");
             sender.sendMessage(ChatColor.YELLOW + "/skindeep renderurl <joueur> <url>" + ChatColor.GRAY + " - rendu depuis un lien de skin NameMC");
@@ -68,7 +69,25 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             return true;
         }
 
+        if (!args[0].equalsIgnoreCase("toggle") && !sender.hasPermission("skindeep.admin")) {
+            sender.sendMessage(ChatColor.RED + "Tu n'as pas la permission d'utiliser cette sous-commande.");
+            return true;
+        }
+
         switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "toggle" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(ChatColor.RED + "Cette commande doit être utilisée en jeu.");
+                    break;
+                }
+                if (renderer.isRendered(player.getUniqueId())) {
+                    if (renderer.reassemble(player.getUniqueId())) {
+                        sender.sendMessage(ChatColor.GREEN + "Désactivation du mode voxel...");
+                    }
+                } else {
+                    loadSkin(sender, player, true);
+                }
+            }
             case "inspect" -> {
                 Player target = findTarget(sender, args, 1);
                 if (target != null) loadSkin(sender, target, false);
