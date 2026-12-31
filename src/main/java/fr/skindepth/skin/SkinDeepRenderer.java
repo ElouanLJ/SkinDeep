@@ -67,13 +67,9 @@ public final class SkinDeepRenderer {
                         new Vector3f(0.0f, 0.9f, 0.0f), origin.getYaw());
                 BlockDisplay display = world.spawn(location, BlockDisplay.class);
                 display.setBlock(Bukkit.createBlockData(Material.BLUE_CONCRETE));
-                // Visibility is opt-in: viewers see the voxels, but the owner does not.
-                display.setVisibleByDefault(false);
-                for (Player viewer : Bukkit.getOnlinePlayers()) {
-                    if (!viewer.getUniqueId().equals(target.getUniqueId())) {
-                        viewer.showEntity(plugin, display);
-                    }
-                }
+                // Keep displays visible by default. Explicit per-viewer visibility can
+                // prevent some compatible clients from receiving the entity spawn packet.
+                display.setVisibleByDefault(true);
                 display.setTransformation(pixelTransform(0.0f));
                 display.setInterpolationDuration(0);
                 display.setTeleportDuration(2);
@@ -141,12 +137,6 @@ public final class SkinDeepRenderer {
             if (target != null && target.isOnline() && hideOriginalPlayer) {
                 viewer.hidePlayer(plugin, target);
                 model.hiddenViewerIds.add(viewer.getUniqueId());
-            }
-            for (PixelDisplay pixelDisplay : model.displays) {
-                var entity = Bukkit.getEntity(pixelDisplay.entityId());
-                if (entity instanceof BlockDisplay display && display.isValid()) {
-                    viewer.showEntity(plugin, display);
-                }
             }
         }
     }
