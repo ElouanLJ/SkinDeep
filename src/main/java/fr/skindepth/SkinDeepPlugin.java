@@ -61,7 +61,7 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
             sender.sendMessage(ChatColor.RED + "Cette commande doit être utilisée en jeu.");
             return true;
         }
-        if (args.length != 0) {
+        if (args.length != 1 || !args[0].equalsIgnoreCase("toggle")) {
             sender.sendMessage(ChatColor.RED + "Utilisation : /skindeep toggle");
             return true;
         }
