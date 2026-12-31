@@ -1,9 +1,5 @@
-# URL HTTPS du resource pack SkinDeep.
-# Le fichier est publié automatiquement à chaque build réussi sur GitHub.
-resource-pack-url: "https://raw.githubusercontent.com/ElouanLJ/SkinDeep/main/downloads/SkinDeep-resource-pack.zip"
-
-# Nombre maximal de cubes par joueur pour éviter de surcharger le serveur.
+# Limite de cubes par joueur pour préserver les performances.
 renderer:
   maximum-pixels: 1400
-  # Masque le joueur vanilla pour éviter qu'il soit visible derrière les cubes.
+  # Masque le joueur vanilla derrière le rendu voxel.
   hide-original-player: true
