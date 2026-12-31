@@ -9,8 +9,11 @@ commands:
   skindeep:
     description: SkinDeep plugin and renderer commands.
     usage: /skindeep
-    permission: skindeep.admin
+    permission: skindeep.use
 permissions:
+  skindeep.use:
+    description: Allows players to toggle their own voxel form.
+    default: true
   skindeep.admin:
     description: Allows access to SkinDeep administration and rendering commands.
     default: op
