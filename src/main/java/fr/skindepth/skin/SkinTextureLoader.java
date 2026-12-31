@@ -29,7 +29,7 @@ public final class SkinTextureLoader {
     private static final Pattern TEXTURES_VALUE = Pattern.compile(
             "\\\"name\\\"\\s*:\\s*\\\"textures\\\"\\s*,\\s*\\\"value\\\"\\s*:\\s*\\\"([A-Za-z0-9+/=]+)\\\"");
     private static final Pattern TEXTURE_URL = Pattern.compile(
-            "\\\"url\\\"\\s*:\\s*\\\"(https://textures\\.minecraft\\.net/texture/[a-fA-F0-9]+)\\\"");
+            "\\\"url\\\"\\s*:\\s*\\\"https?://textures\\.minecraft\\.net/texture/([a-fA-F0-9]+)\\\"");
     private static final Pattern SLIM_MODEL = Pattern.compile(
             "\\\"metadata\\\"\\s*:\\s*\\{\\s*\\\"model\\\"\\s*:\\s*\\\"slim\\\"",
             Pattern.CASE_INSENSITIVE);
@@ -98,7 +98,7 @@ public final class SkinTextureLoader {
                                 "Mojang n'a fourni aucune URL de skin officielle."));
                     }
                     boolean slim = SLIM_MODEL.matcher(decoded).find();
-                    return downloadPng(URI.create(urlMatcher.group(1))).thenApply(bytes -> {
+                    // Mojang has historically returned texture URLs with either http or https.\n                    // Always download over HTTPS, regardless of the scheme in the signed profile.\n                    URI textureUri = URI.create("https://textures.minecraft.net/texture/" + urlMatcher.group(1));\n                    return downloadPng(textureUri).thenApply(bytes -> {
                         try {
                             SkinTexture texture = decode(bytes);
                             saveCache(key, bytes, slim);
