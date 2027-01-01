@@ -76,7 +76,10 @@ local function buildBody()
     v.alpha = data[5]
     v.layer = data[6]
     v.part = data[7] or "torso"
-    v.size = data[6] == 1 and 0.057 or 0.061
+    -- Fabric SwarmRenderer.layoutVoxel: idleSize = 0.78 * (0.85 + 0.3 * r0).
+    -- Each skin pixel is therefore a slightly different, smaller voxel,
+    -- leaving the characteristic irregular gaps instead of a solid block grid.
+    v.size = (0.78 * (0.85 + 0.3 * v.r0)) / 16
   end
 end
 
