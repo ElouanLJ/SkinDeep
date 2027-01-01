@@ -1,13 +1,14 @@
 {
   "id": "skindeep",
   "name": "SkinDeep",
-  "version": "0.1.4-solo-transfer",
-  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4, fonctionnalités locales réservées au solo.",
+  "version": "0.1.5-server-transfer",
+  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4. Le transfert utilise l’automatisation et peut être corrigé par le serveur.",
   "authors": [
     "ElouanLJ"
   ],
   "permissions": [
-    "world"
+    "world",
+    "automation"
   ],
   "main": "main.lua",
   "api": 1,
