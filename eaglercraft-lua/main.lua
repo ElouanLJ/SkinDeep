@@ -57,7 +57,8 @@ local function addVoxel(x, y, z, color, index)
     px = x, py = y, pz = z,
     vx = 0, vy = 0, vz = 0,
     cohesion = 1, holdUntil = 0, pin = 1, form = 0,
-    activation = y * 0.5 + r0 * 0.12,
+    -- BodyFrame.height(k) in the Fabric mod is normalized over 0..1.9 blocks.
+    activation = clamp(y / 1.9, 0, 1) * 0.5 + r0 * 0.12,
     nx = nx / length, ny = ny / length, nz = nz / length,
     r0 = r0, r1 = r1, r2 = r2, r3 = r3,
     spin = 0,
@@ -97,18 +98,16 @@ local function worldPoint(x, y, z, px, py, pz, sy, cy)
   return px + x * cy + z * sy, py + y, pz - x * sy + z * cy
 end
 
+-- Zeus exposes the player's real yaw in degrees. Minecraft yaw 0 faces +Z;
+-- our local skin front is +Z, so the model-space rotation uses the opposite sign.
 local function facingYaw()
-  local facing = player.facing()
-  if facing == "north" then return math.pi end
-  if facing == "west" then return -math.pi * 0.5 end
-  if facing == "east" then return math.pi * 0.5 end
-  return 0
+  return -math.rad(player.yaw())
 end
 
 local function updateBodyYaw(dt)
   local target = facingYaw()
   local delta = (target - bodyYaw + math.pi) % (math.pi * 2) - math.pi
-  bodyYaw = bodyYaw + delta * (1 - math.exp(-dt * 18))
+  bodyYaw = bodyYaw + delta * (1 - math.exp(-dt * 24))
   bodySin, bodyCos = math.sin(bodyYaw), math.cos(bodyYaw)
 end
 
@@ -116,25 +115,41 @@ local function animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
   local x, y, z = v.x, v.y + bodyBob, v.z
   local angle = 0
   local stride = math.sin(walkPhase)
-  local pX, pY = 0, 0
+  local pY = 0
   local part = v.part
+  local sneaking = player.isSneaking()
+  local crouch = sneaking and 1 or 0
+
+  -- Alex/Steve model pivots: shoulders at 1.5 blocks, hips at 0.75.
+  -- Arms are 3 pixels wide on Alex; legs are 4 pixels wide.
   if part == "right_arm" or part == "right_sleeve" then
-    pX, pY = -0.21875, 0.75
+    pY = 1.5
     angle = stride * 0.62 * walkAmount
     if airborne then angle = angle - 0.48 end
+    angle = angle + crouch * 0.18
   elseif part == "left_arm" or part == "left_sleeve" then
-    pX, pY = 0.21875, 0.75
+    pY = 1.5
     angle = -stride * 0.62 * walkAmount
     if airborne then angle = angle - 0.48 end
+    angle = angle + crouch * 0.18
   elseif part == "right_leg" or part == "right_pants" then
-    pX, pY = -0.125, 0.375
+    pY = 0.75
     angle = -stride * 0.78 * walkAmount
     if airborne then angle = 0.28 end
+    angle = angle + crouch * 0.32
   elseif part == "left_leg" or part == "left_pants" then
-    pX, pY = 0.125, 0.375
+    pY = 0.75
     angle = stride * 0.78 * walkAmount
     if airborne then angle = -0.28 end
+    angle = angle + crouch * 0.32
+  elseif part == "torso" or part == "jacket" then
+    y = y - crouch * 0.08
+    z = z + crouch * 0.08
+  elseif part == "head" or part == "hat" then
+    y = y - crouch * 0.08
+    z = z + crouch * 0.08
   end
+
   if angle ~= 0 then
     local dy, dz = y - pY, z
     local c, sn = math.cos(angle), math.sin(angle)
@@ -232,7 +247,11 @@ local function updateVoxel(v, index, dt, time, moveX, moveY, moveZ, wake, airbor
 
   local pinGoal = 0
   if morphOut then
-    pinGoal = smooth((phaseTime - (1.9 - v.y) * 0.45 - v.r0 * 0.1) / 0.4)
+    -- Exact Swarm.morphOutPin timing: height * 0.45 + r0 * 0.1,
+    -- followed by a 0.4 s smoothstep. This progresses from feet upward.
+    local height = clamp(v.y / 1.9, 0, 1)
+    local start = height * 0.45 + v.r0 * 0.1
+    pinGoal = smooth((phaseTime - start) / 0.4)
   end
   local pinRelease = 1 - math.exp(-dt * 4)
   local formEase = 1 - math.exp(-dt * 7)
@@ -262,12 +281,13 @@ local function updateVoxel(v, index, dt, time, moveX, moveY, moveZ, wake, airbor
   end
 
   local c = v.cohesion
+  -- Port of Swarm.integrate(): ordinary body-motion inheritance.
   local inherit = 0.4 + 0.6 * c
-  inherit = inherit * (1 - 0) -- no special flight or water blend in this first port
   v.px = v.px - moveX * (1 - inherit)
   v.py = v.py - moveY * (1 - inherit)
   v.pz = v.pz - moveZ * (1 - inherit)
 
+  -- Same spring, damping and FlowField integration as the Fabric Swarm.
   local stiffness = (7 + (260 - 7) * c * c) * (0.75 + 0.5 * v.r0)
   local dampingRatio = 0.5 + 0.4 * c
   local damping = 2 * math.sqrt(stiffness) * dampingRatio + (1 - c) * 1.4
