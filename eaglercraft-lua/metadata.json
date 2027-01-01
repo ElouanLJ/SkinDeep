@@ -1,8 +1,8 @@
 {
   "id": "skindeep",
   "name": "SkinDeep",
-  "version": "0.1.7-transfer-preview",
-  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4. Aperçu translucide du joueur en voxels à la destination du transfert.",
+  "version": "0.1.8-transfer-preview-fix",
+  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4. Aperçu du joueur en voxels, translucide et visible même pendant le réglage de la destination.",
   "authors": [
     "ElouanLJ"
   ],
