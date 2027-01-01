@@ -114,13 +114,13 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
     private void renderSkin(Player player, SkinTexture texture, boolean slimArms) {
         SkinModelLayout layout = texture.height() == 32
                 ? SkinModelLayout.legacy() : SkinModelLayout.modern(slimArms);
-        var voxels = SkinVoxelGeometry.solidVoxels(layout);
+        var voxels = SkinVoxelGeometry.solidVoxels(layout, texture);
         int maximumPixels = Math.max(1, getConfig().getInt("renderer.maximum-pixels", 2400));
 
         try {
             int count = renderer.render(player, layout, voxels, maximumPixels,
                     getConfig().getBoolean("renderer.hide-original-player", true));
-            player.sendMessage(ChatColor.GREEN + "Mode voxel activé : " + count + " voxels bleus pleins.");
+            player.sendMessage(ChatColor.GREEN + "Mode voxel activé : " + count + " voxels aux couleurs de ton skin.");
         } catch (IllegalArgumentException exception) {
             player.sendMessage(ChatColor.RED + exception.getMessage());
         } catch (RuntimeException exception) {
