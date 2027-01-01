@@ -230,7 +230,7 @@ local function updateVoxel(v, index, dt, time, moveX, moveY, moveZ, wake, airbor
 
   local pinGoal = 0
   if morphOut then
-    pinGoal = smooth((phaseTime - v.y * 0.45 - v.r0 * 0.1) / 0.4)
+    pinGoal = smooth((phaseTime - (1.9 - v.y) * 0.45 - v.r0 * 0.1) / 0.4)
   end
   local pinRelease = 1 - math.exp(-dt * 4)
   local formEase = 1 - math.exp(-dt * 7)
