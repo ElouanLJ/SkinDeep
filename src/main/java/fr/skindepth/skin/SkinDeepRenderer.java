@@ -238,6 +238,9 @@ public final class SkinDeepRenderer {
         }
         boolean activating = model.reassembling
                 ? model.activationTicks > 0.0f : model.activationTicks < 32.0f;
+        boolean moved = !model.lastOrigin.getWorld().equals(current.getWorld())
+                || model.lastOrigin.distanceSquared(current) >= 0.0004
+                || Math.abs(angleDifference(model.lastYaw, yaw)) >= 0.5f;
         float previousCompactBlend = model.compactBlend;
         float compactTarget = sneaking ? 1.0f : 0.0f;
         model.compactBlend += (compactTarget - model.compactBlend) * 0.24f;
@@ -249,6 +252,18 @@ public final class SkinDeepRenderer {
             // Vanilla sneak height is 1.5 blocks; 0.625 scale makes it 15/16 block.
             scaleAttribute.setBaseValue(model.originalScale * (1.0 - 0.375 * model.compactBlend));
         }
+        boolean compactAnimating = Math.abs(previousCompactBlend - model.compactBlend) > 0.001f;
+        boolean particlesMoving = false;
+        for (ParticleState state : model.particleStates.values()) {
+            if (state.velocity.lengthSquared() > 0.00001f) {
+                particlesMoving = true;
+                break;
+            }
+        }
+        boolean animated = activating || compactAnimating || model.landingPulse > 0.0f
+                || model.lastPose == null || !model.lastPose.approximatelyEquals(pose)
+                || particlesMoving;
+        if (!moved && !animated) return;
 
         Location renderOrigin = current.clone().add(0.0, pose.verticalOffset(), 0.0);
         double radians = Math.toRadians(yaw);
