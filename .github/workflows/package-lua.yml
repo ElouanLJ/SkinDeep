@@ -20,7 +20,11 @@ jobs:
       - name: Install Lua 5.4
         run: |
           sudo apt-get update
-          sudo apt-get install -y lua5.4 zip unzip
+          sudo apt-get install -y lua5.4 zip unzip python3-pip
+          python3 -m pip install --break-system-packages pillow
+
+      - name: Generate voxel model from the uploaded Alex skin
+        run: python3 eaglercraft-lua/generate_skin.py
 
       - name: Check Lua syntax
         run: luac5.4 -p eaglercraft-lua/main.lua
@@ -39,6 +43,7 @@ jobs:
           assert data["api"] == 1
           assert any(v in data["minecraft"] for v in ("26.4", "26.*"))
           assert Path("eaglercraft-lua/main.lua").is_file()
+          assert "--__SKIN_VOXELS__" not in Path("eaglercraft-lua/main.lua").read_text()
           PY
 
       - name: Build and verify direct-import ZIP
