@@ -70,7 +70,13 @@ public final class SkinDeepRenderer {
                 // Keep displays visible by default. Explicit per-viewer visibility can
                 // prevent some compatible clients from receiving the entity spawn packet.
                 display.setVisibleByDefault(true);
-                display.setTransformation(pixelTransform(0.0f));
+                float voxelScale = 0.94f + noise(pixelSeed + 0xE7037ED1A0B428DBL) * 0.12f;
+                float rotationX = (noise(pixelSeed + 0x8EBC6AF09C88C6E3L) - 0.5f) * 0.22f;
+                float rotationY = (noise(pixelSeed + 0x589965CC75374CC3L) - 0.5f) * 0.22f;
+                float rotationZ = (noise(pixelSeed + 0x1D8E4E27C47D124FL) - 0.5f) * 0.22f;
+                Quaternionf voxelRotation = new Quaternionf().rotationXYZ(
+                        rotationX, rotationY, rotationZ);
+                display.setTransformation(pixelTransform(0.0f, voxelScale, voxelRotation));
                 display.setInterpolationDuration(0);
                 display.setTeleportDuration(2);
                 display.setBrightness(new Display.Brightness(15, 15));
