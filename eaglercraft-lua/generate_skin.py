@@ -24,7 +24,7 @@ parts = [
  ("right_sleeve", -8,12,-2,4,12,4, {"top":(44,32),"bottom":(48,32),"right":(40,36),"front":(44,36),"left":(48,36),"back":(52,36)}),
  ("left_sleeve", 4,12,-2,4,12,4, {"top":(52,48),"bottom":(56,48),"right":(48,52),"front":(52,52),"left":(56,52),"back":(60,52)}),
  ("right_pants", -4,0,-2,4,12,4, {"top":(4,32),"bottom":(8,32),"right":(0,36),"front":(4,36),"left":(8,36),"back":(12,36)}),
- ("left_pants", 0,0,-2,4,12,4, {"top":(20,48),"bottom":(24,48),"right":(16,52),"front":(20,52),"left":(24,52),"back":(28,52)}),
+ ("left_pants", 0,0,-2,4,12,4, {"top":(4,48),"bottom":(8,48),"right":(0,52),"front":(4,52),"left":(8,52),"back":(12,52)}),
 ]
 # The outer layer is offset half a pixel from the base cuboid.
 vox = {}
@@ -55,14 +55,13 @@ for name,x0,y0,z0,w,h,d,uv in parts:
                 else: x,y,z = x0+uu, y0, z0+vv
                 # Slightly expand the outer layer so it does not z-fight with the base.
                 if layer:
-                    cx,cy,cz = x0+(w-1)/2, y0+(h-1)/2, z0+(d-1)/2
                     if face == "front": z += 0.5
                     elif face == "back": z -= 0.5
                     elif face == "right": x += 0.5
                     elif face == "left": x -= 0.5
                     elif face == "top": y += 0.5
                     else: y -= 0.5
-                add(x-cx if layer else x, y-cy if layer else y, z-cz if layer else z, rgba, 1 if layer else 0)
+                add(x, y, z, rgba, 1 if layer else 0)
 
 # Merge duplicate voxel centers from intersecting faces; retain the first opaque face.
 rows = list(vox.values())
