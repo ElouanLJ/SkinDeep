@@ -4,6 +4,7 @@ import fr.skindepth.skin.SkinDeepRenderer;
 import fr.skindepth.skin.SkinModelLayout;
 import fr.skindepth.skin.SkinTexture;
 import fr.skindepth.skin.SkinTextureLoader;
+import fr.skindepth.skin.SkinVoxelGeometry;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
