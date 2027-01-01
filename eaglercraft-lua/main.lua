@@ -321,7 +321,14 @@ local function update(dt)
 
   for i = 1, math.min(#nodes, #voxels) do
     local v = voxels[i]
-    updateVoxel(v, i, dt, clock, moveX, moveY, moveZ, wake, airborne, phase == "MORPH_OUT", px, py, pz, sy, cy, walkPhase, walkAmount, bodyBob)
+    if phase == "SWARM" then
+      local lx, ly, lz = animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
+      local tx, ty, tz = worldPoint(lx, ly, lz, px, py, pz, sy, cy)
+      v.px, v.py, v.pz = tx, ty, tz
+      v.vx, v.vy, v.vz = 0, 0, 0
+    else
+      updateVoxel(v, i, dt, clock, moveX, moveY, moveZ, wake, airborne, phase == "MORPH_OUT", px, py, pz, sy, cy, walkPhase, walkAmount, bodyBob)
+    end
     local node = nodes[i]
     if node and node:exists() then
       node:set({x = v.px, y = v.py, z = v.pz, scale = v.size})
