@@ -81,7 +81,8 @@ public final class SkinDeepRenderer {
                 display.setInvulnerable(true);
                 display.setPersistent(false);
                 displays.add(new PixelDisplay(display.getUniqueId(), local, pixel.face().part(),
-                        activationDelay, jitterX, jitterY, jitterZ, trailWeight));
+                        activationDelay, jitterX, jitterY, jitterZ, trailWeight,
+                        voxelScale, voxelRotation));
             }
         } catch (RuntimeException exception) {
             for (PixelDisplay pixelDisplay : displays) {
@@ -237,7 +238,7 @@ public final class SkinDeepRenderer {
                 float progress = Math.max(0.0f, Math.min(1.0f,
                         (model.activationTicks - pixelDisplay.activationDelay()) / 10.0f));
                 if (activating || progress < 1.0f) {
-                    display.setTransformation(pixelTransform(progress));
+                    display.setTransformation(pixelTransform(progress, pixelDisplay.voxelScale(), pixelDisplay.rotation()));
                 }
 
                 Vector3f animatedPosition = applyPose(
@@ -305,9 +306,10 @@ public final class SkinDeepRenderer {
         model.lastPose = pose;
     }
 
-    private static Transformation pixelTransform(float progress) {
-        float scale = PIXEL * Math.max(0.0f, Math.min(1.0f, progress));
-        return new Transformation(new Vector3f(-scale * 0.5f), new Quaternionf(),
+    private static Transformation pixelTransform(float progress, float voxelScale,
+                                                 Quaternionf rotation) {
+        float scale = PIXEL * voxelScale * Math.max(0.0f, Math.min(1.0f, progress));
+        return new Transformation(new Vector3f(-scale * 0.5f), new Quaternionf(rotation),
                 new Vector3f(scale), new Quaternionf());
     }
 
@@ -420,7 +422,8 @@ public final class SkinDeepRenderer {
     private record PixelDisplay(UUID entityId, Vector3f localPosition,
                                 SkinModelLayout.Part part, float activationDelay,
                                 float jitterX, float jitterY, float jitterZ,
-                                float trailWeight) { }
+                                float trailWeight, float voxelScale,
+                                Quaternionf rotation) { }
 
     private static final class RenderedModel {
         private final UUID playerId;
