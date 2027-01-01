@@ -175,7 +175,7 @@ local function animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
     y = pY + dy * c - dz * sn
     z = dy * sn + dz * c
   end
-  return x, y, z
+  return x, y, z, angle
 end
 
 local function spawnNodes()
@@ -186,7 +186,8 @@ local function spawnNodes()
   for i = 1, #voxels do
     local sy, cy = bodySin, bodyCos
     local v = voxels[i]
-    local lx, ly, lz = animatedLocal(v, 0, 0, false, 0)
+    local lx, ly, lz, limbAngle = animatedLocal(v, 0, 0, false, 0)
+    v.limbAngle = limbAngle
     local wx, wy, wz = worldPoint(lx, ly, lz, px, py, pz, sy, cy)
     v.px, v.py, v.pz = wx, wy, wz
     nodes[i] = scene.add({
@@ -195,6 +196,8 @@ local function spawnNodes()
       scale = {v.size, v.size, v.size},
       color = v.color,
       alpha = v.alpha,
+      yaw = math.deg(bodyYaw),
+      pitch = math.deg(limbAngle),
       bright = false,
       shadow = 0
     })
@@ -250,7 +253,8 @@ local function launch(v, time)
 end
 
 local function updateVoxel(v, index, dt, time, moveX, moveY, moveZ, wake, airborne, morphOut, px, py, pz, sy, cy, walkPhase, walkAmount, bodyBob)
-  local lx, ly, lz = animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
+  local lx, ly, lz, limbAngle = animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
+  v.limbAngle = limbAngle
   local tx, ty, tz = worldPoint(lx, ly, lz, px, py, pz, sy, cy)
 
   if not morphOut and v.activation >= 0 then
@@ -366,7 +370,8 @@ local function update(dt)
   for i = 1, math.min(#nodes, #voxels) do
     local v = voxels[i]
     if phase == "SWARM" then
-      local lx, ly, lz = animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
+      local lx, ly, lz, limbAngle = animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
+      v.limbAngle = limbAngle
       local tx, ty, tz = worldPoint(lx, ly, lz, px, py, pz, sy, cy)
       v.px, v.py, v.pz = tx, ty, tz
       v.vx, v.vy, v.vz = 0, 0, 0
@@ -375,7 +380,7 @@ local function update(dt)
     end
     local node = nodes[i]
     if node and node:exists() then
-      node:set({x = v.px, y = v.py, z = v.pz, scale = {v.size, v.size, v.size}})
+      node:set({x = v.px, y = v.py, z = v.pz, yaw = math.deg(bodyYaw), pitch = math.deg(v.limbAngle or 0), scale = {v.size, v.size, v.size}})
     end
   end
   lastX, lastY, lastZ = px, py, pz
