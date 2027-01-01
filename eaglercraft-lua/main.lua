@@ -181,7 +181,12 @@ local function voxelRenderState(v, x, y, z, sy, cy, limbAngle)
   local yaw = math.atan(nx, nz)
   local pitch = math.asin(clamp(-ny, -1, 1))
   local roll = math.atan(uy, vy)
-  return rx, ry, rz, size, depth, yaw, pitch, roll
+
+  -- VoxelMesher builds its cube from the three per-voxel basis axes.
+  -- Zeus scene node rotations use Minecraft degrees, not Lua radians.
+  local toDegrees = 180 / math.pi
+  return rx, ry, rz, size, depth,
+    yaw * toDegrees, pitch * toDegrees, roll * toDegrees
 end
 
 -- Zeus exposes the player's real yaw in degrees. Minecraft yaw 0 faces +Z;
