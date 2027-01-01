@@ -10,6 +10,7 @@ local velX, velY, velZ = 0, 0, 0
 local bodyYaw = 0
 local bodySin, bodyCos = 0, 1
 local gaitPhase = 0
+local BODY_SCALE = 0.90
 
 --__SKIN_VOXELS__
 
@@ -70,7 +71,7 @@ local function addVoxel(x, y, z, color, index)
     vx = 0, vy = 0, vz = 0,
     cohesion = 1, holdUntil = 0, pin = 1, form = 0,
     -- Same per-pixel activation timing as Fabric Swarm.beginMorphIn().
-    activation = clamp(y / 1.9, 0, 1) * 0.5 + r0 * 0.12,
+    activation = clamp(y / 1.71, 0, 1) * 0.5 + r0 * 0.12,
     nx = 0, ny = 0, nz = 1,
     r0 = r0, r1 = r1, r2 = r2, r3 = r3,
     spin = 0,
@@ -79,7 +80,7 @@ local function addVoxel(x, y, z, color, index)
     spinZ = axisZ,
     spinRate = (4 + 9 * swarmHash(index, 7)) * (swarmHash(index, 8) < 0.5 and -1 or 1),
     color = color,
-    size = 1 / 16
+    size = BODY_SCALE / 16
   }
 end
 
@@ -96,7 +97,7 @@ local function buildBody()
     v.ux, v.uy, v.uz = basis[1], basis[2], basis[3]
     v.vx, v.vy, v.vz = basis[4], basis[5], basis[6]
     v.nx, v.ny, v.nz = basis[7], basis[8], basis[9]
-    v.size = 1 / 16
+    v.size = BODY_SCALE / 16
   end
 end
 
@@ -199,7 +200,7 @@ local function animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
   -- Alex/Steve model pivots: shoulders at 1.5 blocks, hips at 0.75.
   -- Arms are 3 pixels wide on Alex; legs are 4 pixels wide.
   if part == "right_arm" or part == "right_sleeve" then
-    pY = 1.5
+    pY = 1.5 * BODY_SCALE
     angle = stride * 0.62 * walkAmount
     if airborne then angle = angle - 0.48 end
     angle = angle + crouch * 0.18
@@ -209,7 +210,7 @@ local function animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
     if airborne then angle = angle - 0.48 end
     angle = angle + crouch * 0.18
   elseif part == "right_leg" or part == "right_pants" then
-    pY = 0.75
+    pY = 0.75 * BODY_SCALE
     angle = -stride * 0.78 * walkAmount
     if airborne then angle = 0.28 end
     angle = angle + crouch * 0.32
@@ -331,7 +332,7 @@ local function updateVoxel(v, index, dt, time, moveX, moveY, moveZ, wake, airbor
   if morphOut then
     -- Exact Swarm.morphOutPin timing: height * 0.45 + r0 * 0.1,
     -- followed by a 0.4 s smoothstep. This progresses from feet upward.
-    local height = clamp(v.y / 1.9, 0, 1)
+    local height = clamp(v.y / 1.71, 0, 1)
     local start = height * 0.45 + v.r0 * 0.1
     pinGoal = smooth((phaseTime - start) / 0.4)
   end
