@@ -221,7 +221,7 @@ public final class SkinModelLayout {
         FaceUv outer = faces(part, Layer.OUTER).stream()
                 .filter(face -> face.face() == Face.FRONT).findFirst().orElse(null);
         int sx = Math.min(base.width() - 1, Math.max(0, x));
-        int sy = base.height() - 1 - Math.min(base.height() - 1, Math.max(0, y));
+        int sy = Math.min(base.height() - 1, Math.max(0, y));
         int baseArgb = pixelAt(texture, base, sx, sy);
         int outerArgb = outer == null ? 0 : pixelAt(texture, outer, sx, sy);
         return (outerArgb >>> 24) == 0 ? baseArgb : compositeOver(outerArgb, baseArgb);
