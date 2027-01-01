@@ -9,6 +9,7 @@ local lastX, lastY, lastZ = nil, nil, nil
 local velX, velY, velZ = 0, 0, 0
 local bodyYaw = 0
 local bodySin, bodyCos = 0, 1
+local gaitPhase = 0
 
 --__SKIN_VOXELS__
 
@@ -99,8 +100,8 @@ end
 local function facingYaw()
   local facing = player.facing()
   if facing == "north" then return math.pi end
-  if facing == "west" then return math.pi * 0.5 end
-  if facing == "east" then return -math.pi * 0.5 end
+  if facing == "west" then return -math.pi * 0.5 end
+  if facing == "east" then return math.pi * 0.5 end
   return 0
 end
 
@@ -118,19 +119,19 @@ local function animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
   local part = v.part
   if part == "right_arm" or part == "right_sleeve" then
     pX, pY = -0.21875, 0.75
-    angle = math.sin(walkPhase) * 0.72 * walkAmount
+    angle = stride * 0.62 * walkAmount
     if airborne then angle = angle - 0.48 end
   elseif part == "left_arm" or part == "left_sleeve" then
     pX, pY = 0.21875, 0.75
-    angle = -math.sin(walkPhase) * 0.72 * walkAmount
+    angle = -stride * 0.62 * walkAmount
     if airborne then angle = angle - 0.48 end
   elseif part == "right_leg" or part == "right_pants" then
     pX, pY = -0.125, 0.375
-    angle = -math.sin(walkPhase) * 0.82 * walkAmount
+    angle = -stride * 0.78 * walkAmount
     if airborne then angle = 0.28 end
   elseif part == "left_leg" or part == "left_pants" then
     pX, pY = 0.125, 0.375
-    angle = math.sin(walkPhase) * 0.82 * walkAmount
+    angle = stride * 0.78 * walkAmount
     if airborne then angle = -0.28 end
   end
   if angle ~= 0 then
@@ -312,10 +313,14 @@ local function update(dt)
   local horizontalSpeed = math.sqrt(velX * velX + velZ * velZ)
   local wake = clamp((horizontalSpeed - 2.5) / 5.5, 0, 1)
   local airborne = not player.isOnGround()
-  local walkAmount = clamp(horizontalSpeed / 4.2, 0, 1)
-  local walkPhase = clock * (5.5 + horizontalSpeed * 1.8)
-  local bodyBob = math.abs(math.sin(walkPhase)) * 0.025 * walkAmount + math.sin(clock * 2.2) * 0.006 * (1 - walkAmount)
+  local walkAmount = clamp(horizontalSpeed / 4.3, 0, 1)
+  gaitPhase = gaitPhase + horizontalSpeed * 3.4 * dt
+  local walkPhase = gaitPhase
+  local stride = math.sin(walkPhase)
+  local bodyBob = math.abs(math.sin(walkPhase * 2)) * 0.035 * walkAmount
+  bodyBob = bodyBob + math.sin(clock * 2.0) * 0.004 * (1 - walkAmount)
   if player.isSneaking() then bodyBob = bodyBob - 0.08 end
+  if airborne then bodyBob = bodyBob - 0.035 end
   clock = clock + dt
   phaseTime = phaseTime + dt
 
@@ -370,6 +375,7 @@ events.on("world_leave", function()
   phase = "HUMAN"
   phaseTime = 0
   lastX, lastY, lastZ = nil, nil, nil
+  gaitPhase = 0
 end)
 
 events.on("unload", function()
