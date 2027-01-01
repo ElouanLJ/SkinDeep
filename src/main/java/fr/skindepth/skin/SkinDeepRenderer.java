@@ -67,7 +67,7 @@ public final class SkinDeepRenderer {
                 Quaternionf voxelRotation = new Quaternionf();
                 display.setTransformation(pixelTransform(0.0f, voxelScale, voxelRotation));
                 display.setInterpolationDuration(0);
-                display.setTeleportDuration(2);
+                display.setTeleportDuration(0);
                 display.setBrightness(new Display.Brightness(15, 15));
                 display.setShadowRadius(0.0f);
                 display.setShadowStrength(0.0f);
@@ -100,7 +100,7 @@ public final class SkinDeepRenderer {
                 model.hiddenViewerIds.add(viewer.getUniqueId());
             }
         }
-        model.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> follow(model), 2L, 2L);
+        model.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> follow(model), 1L, 1L);
         rendered.put(target.getUniqueId(), model);
         return displays.size();
     }
