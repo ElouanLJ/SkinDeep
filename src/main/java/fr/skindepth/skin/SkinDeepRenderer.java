@@ -59,7 +59,7 @@ public final class SkinDeepRenderer {
                 Location location = worldLocation(origin,
                         new Vector3f(0.0f, 0.9f, 0.0f), origin.getYaw());
                 BlockDisplay display = world.spawn(location, BlockDisplay.class);
-                display.setBlock(Bukkit.createBlockData(Material.BLUE_CONCRETE));
+                display.setBlock(Bukkit.createBlockData(SkinBlockPalette.closest(voxel.argb())));
                 // Keep displays visible by default. Explicit per-viewer visibility can
                 // prevent some compatible clients from receiving the entity spawn packet.
                 display.setVisibleByDefault(true);
