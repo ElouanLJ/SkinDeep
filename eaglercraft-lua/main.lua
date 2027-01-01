@@ -78,11 +78,11 @@ local function spawnNodes()
   clearNodes()
   makeMesh()
   local n = math.min(#voxels, 480)
+  local px, py, pz = player.pos()
+  local yaw = math.rad(player.yaw())
+  local sy, cy = math.sin(yaw), math.cos(yaw)
   for i = 1, n do
     local v = voxels[i]
-    local px, py, pz = player.pos()
-    local yaw = math.rad(player.yaw())
-    local sy, cy = math.sin(yaw), math.cos(yaw)
     local wx = px + v.x * cy - v.z * sy
     local wz = pz + v.x * sy + v.z * cy
     v.px, v.py, v.pz = wx, py + v.y, wz
