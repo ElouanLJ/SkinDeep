@@ -1,8 +1,8 @@
 {
   "id": "skindeep",
   "name": "SkinDeep",
-  "version": "0.1.5-server-transfer",
-  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4. Le transfert utilise l’automatisation et peut être corrigé par le serveur.",
+  "version": "0.1.6-actionbar",
+  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4. Les notifications s’affichent temporairement dans la barre d’action.",
   "authors": [
     "ElouanLJ"
   ],
