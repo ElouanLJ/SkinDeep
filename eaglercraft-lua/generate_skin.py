@@ -46,19 +46,21 @@ for name,x0,y0,z0,w,h,d,uv in parts:
                 if rgba[3] == 0: continue
                 # Each texel is placed at the center of its actual model-space face pixel.
                 # This matches BodyFrame's per-quad UV interpolation in the Fabric renderer.
-                if face == "front": x,y,z = x0+uu+0.5, y0+h-vv-0.5, z0+d
-                elif face == "back": x,y,z = x0+w-uu-0.5, y0+h-vv-0.5, z0
-                elif face == "right": x,y,z = x0+w, y0+h-vv-0.5, z0+d-uu-0.5
-                elif face == "left": x,y,z = x0, y0+h-vv-0.5, z0+uu+0.5
-                elif face == "top": x,y,z = x0+uu+0.5, y0+h, z0+d-vv-0.5
-                else: x,y,z = x0+uu+0.5, y0, z0+vv+0.5
+                # Match the U/V directions of Fabric's per-quad UV interpolation.
+                if face == "front": x,y,z = x0+w-uu-0.5, y0+h-vv-0.5, z0+d
+                elif face == "back": x,y,z = x0+uu+0.5, y0+h-vv-0.5, z0
+                elif face == "right": x,y,z = x0+w, y0+h-vv-0.5, z0+uu+0.5
+                elif face == "left": x,y,z = x0, y0+h-vv-0.5, z0+d-uu-0.5
+                elif face == "top": x,y,z = x0+w-uu-0.5, y0+h, z0+vv+0.5
+                else: x,y,z = x0+w-uu-0.5, y0, z0+d-vv-0.5
                 if layer:
-                    if face == "front": z += 0.5
-                    elif face == "back": z -= 0.5
-                    elif face == "right": x += 0.5
-                    elif face == "left": x -= 0.5
-                    elif face == "top": y += 0.5
-                    else: y -= 0.5
+                    # Minecraft outer skin layers use a 0.25-pixel inflation.
+                    if face == "front": z += 0.25
+                    elif face == "back": z -= 0.25
+                    elif face == "right": x += 0.25
+                    elif face == "left": x -= 0.25
+                    elif face == "top": y += 0.25
+                    else: y -= 0.25
                 add(x, y, z, rgba, 1 if layer else 0, name, face)
 
 rows = list(vox.values())
