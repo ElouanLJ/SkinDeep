@@ -19,16 +19,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * First server-side renderer prototype.
- *
- * Temporary no-resource-pack prototype: each visible skin texel is a blue
- * concrete BlockDisplay, allowing the cuboid geometry to be tested separately.
- */
+/** Dense volumetric voxel renderer for the player model. */
 public final class SkinDeepRenderer {
     private static final float PIXEL = 1.0f / 16.0f;
-    private static final Transformation PIXEL_TRANSFORM = new Transformation(
-            new Vector3f(), new Quaternionf(), new Vector3f(PIXEL), new Quaternionf());
 
     private final JavaPlugin plugin;
     private final Map<UUID, RenderedModel> rendered = new HashMap<>();
@@ -38,28 +31,28 @@ public final class SkinDeepRenderer {
     }
 
     public int render(Player target, SkinModelLayout layout,
-                      List<SkinModelLayout.FacePixel> pixels, int maximumPixels,
+                      List<SkinVoxelGeometry.Voxel> voxels, int maximumPixels,
                       boolean hideOriginalPlayer) {
-        if (pixels.size() > maximumPixels) {
-            throw new IllegalArgumentException("Ce skin demande " + pixels.size()
+        if (voxels.size() > maximumPixels) {
+            throw new IllegalArgumentException("Ce modèle demande " + voxels.size()
                     + " cubes, au-dessus de la limite configurée (" + maximumPixels + ").");
         }
         clear(target.getUniqueId());
 
         Location origin = target.getLocation();
         World world = origin.getWorld();
-        List<PixelDisplay> displays = new ArrayList<>(pixels.size());
+        List<PixelDisplay> displays = new ArrayList<>(voxels.size());
 
         try {
             int pixelIndex = 0;
             long seed = target.getUniqueId().getMostSignificantBits()
                     ^ target.getUniqueId().getLeastSignificantBits();
-            for (SkinModelLayout.FacePixel pixel : pixels) {
-                Vector3f local = pixelPosition(pixel, layout);
+            for (SkinVoxelGeometry.Voxel voxel : voxels) {
+                Vector3f local = new Vector3f(voxel.x(), voxel.y(), voxel.z());
                 long pixelSeed = seed + (long) pixelIndex++ * 0x9E3779B97F4A7C15L;
-                float jitterX = (noise(pixelSeed) - 0.5f) * 0.012f;
-                float jitterY = (noise(pixelSeed + 0x632BE59BD9B4E019L) - 0.5f) * 0.012f;
-                float jitterZ = (noise(pixelSeed + 0x94D049BB133111EBL) - 0.5f) * 0.012f;
+                float jitterX = 0.0f;
+                float jitterY = 0.0f;
+                float jitterZ = 0.0f;
                 float trailWeight = noise(pixelSeed + 0xD1B54A32D192ED03L);
                 // Randomized per-voxel timing avoids a rigid top-to-bottom reveal.
                 float activationDelay = noise(pixelSeed + 0xA0761D6478BD642FL) * 12.0f;
@@ -70,12 +63,8 @@ public final class SkinDeepRenderer {
                 // Keep displays visible by default. Explicit per-viewer visibility can
                 // prevent some compatible clients from receiving the entity spawn packet.
                 display.setVisibleByDefault(true);
-                float voxelScale = 0.94f + noise(pixelSeed + 0xE7037ED1A0B428DBL) * 0.12f;
-                float rotationX = (noise(pixelSeed + 0x8EBC6AF09C88C6E3L) - 0.5f) * 0.22f;
-                float rotationY = (noise(pixelSeed + 0x589965CC75374CC3L) - 0.5f) * 0.22f;
-                float rotationZ = (noise(pixelSeed + 0x1D8E4E27C47D124FL) - 0.5f) * 0.22f;
-                Quaternionf voxelRotation = new Quaternionf().rotationXYZ(
-                        rotationX, rotationY, rotationZ);
+                float voxelScale = 1.0f;
+                Quaternionf voxelRotation = new Quaternionf();
                 display.setTransformation(pixelTransform(0.0f, voxelScale, voxelRotation));
                 display.setInterpolationDuration(0);
                 display.setTeleportDuration(2);
@@ -86,7 +75,7 @@ public final class SkinDeepRenderer {
                 display.setGravity(false);
                 display.setInvulnerable(true);
                 display.setPersistent(false);
-                displays.add(new PixelDisplay(display.getUniqueId(), local, pixel.face().part(),
+                displays.add(new PixelDisplay(display.getUniqueId(), local, voxel.part(),
                         activationDelay, jitterX, jitterY, jitterZ, trailWeight,
                         voxelScale, voxelRotation));
             }
@@ -98,8 +87,11 @@ public final class SkinDeepRenderer {
             throw exception;
         }
 
+        boolean wasInvisible = target.isInvisible();
         RenderedModel model = new RenderedModel(target.getUniqueId(), displays,
-                origin.getWorld().getUID(), origin.clone(), origin.getYaw());
+                origin.getWorld().getUID(), origin.clone(), origin.getYaw(), wasInvisible);
+        // Hide the vanilla player model for the transforming player too.
+        target.setInvisible(true);
         if (hideOriginalPlayer) {
             // The local client keeps rendering its own player model; hide it from other viewers.
             for (Player viewer : Bukkit.getOnlinePlayers()) {
@@ -130,6 +122,7 @@ public final class SkinDeepRenderer {
         }
         Player target = Bukkit.getPlayer(playerId);
         if (target != null) {
+            target.setInvisible(model.wasInvisible);
             for (UUID viewerId : model.hiddenViewerIds) {
                 Player viewer = Bukkit.getPlayer(viewerId);
                 if (viewer != null) viewer.showPlayer(plugin, target);
@@ -401,13 +394,6 @@ public final class SkinDeepRenderer {
         }
     }
 
-    private static Vector3f pixelPosition(SkinModelLayout.FacePixel pixel,
-                                          SkinModelLayout layout) {
-        SkinVoxelGeometry.Position position =
-                SkinVoxelGeometry.position(pixel, layout.slimArms());
-        return new Vector3f(position.x(), position.y(), position.z());
-    }
-
     private static Location worldLocation(Location origin, Vector3f local, float yaw) {
         double radians = Math.toRadians(yaw);
         double cos = Math.cos(radians);
@@ -445,14 +431,17 @@ public final class SkinDeepRenderer {
         private BukkitTask task;
         private final java.util.Set<UUID> hiddenViewerIds = new java.util.HashSet<>();
         private final Map<UUID, ParticleState> particleStates = new HashMap<>();
+        private final boolean wasInvisible;
 
         private RenderedModel(UUID playerId, List<PixelDisplay> displays,
-                              UUID worldId, Location lastOrigin, float lastYaw) {
+                              UUID worldId, Location lastOrigin, float lastYaw,
+                              boolean wasInvisible) {
             this.playerId = playerId;
             this.displays = List.copyOf(displays);
             this.worldId = worldId;
             this.lastOrigin = lastOrigin;
             this.lastYaw = lastYaw;
+            this.wasInvisible = wasInvisible;
             for (PixelDisplay pixel : displays) {
                 long seed = pixel.entityId().getMostSignificantBits()
                         ^ pixel.entityId().getLeastSignificantBits();
