@@ -20,6 +20,7 @@ local disguiseTargets = {}
 local disguiseCell = nil
 local disguiseWater = false
 local disguiseActive = false
+local disguiseProxy = nil
 local BODY_SCALE = 0.90
 
 -- Replace chat spam with one temporary action-bar style status message.
@@ -707,6 +708,40 @@ local function buildDisguiseTargets(cellX, cellY, cellZ, blockId, water)
   return targets
 end
 
+local function clearDisguiseProxy()
+  if disguiseProxy and disguiseProxy:exists() then disguiseProxy:remove() end
+  disguiseProxy = nil
+end
+
+local function createDisguiseProxy(cellX,cellY,cellZ,blockId,water)
+  clearDisguiseProxy()
+  local size = water and {1,0.07,1} or {1,1,1}
+  local mesh = scene.mesh({{
+    type = "box",
+    size = size,
+    color = 0xFFFFFF
+  }})
+  local color = disguisePalette(blockId,water)
+  local y = water and (cellY + 0.04) or (cellY + 0.5)
+  local ok, node = pcall(function()
+    return scene.add({
+      mesh = mesh,
+      at = {cellX + 0.5,y,cellZ + 0.5},
+      color = color,
+      alpha = 0,
+      blend = "alpha",
+      bright = false,
+      shadow = 0
+    })
+  end)
+  if ok then
+    disguiseProxy = node
+  else
+    if mesh and mesh.release then mesh:release() end
+    showStatus("[SkinDeep] Le bloc final n'a pas pu être affiché : " .. tostring(node))
+  end
+end
+
 local function startDisguise()
   if not active or phase ~= "SWARM" then
     showStatus("[SkinDeep] Active d'abord la forme en essaim avec V.")
@@ -748,6 +783,7 @@ local function startDisguise()
   end
 
   disguiseCell = {x=cx,y=cy,z=cz}
+  createDisguiseProxy(cx,cy,cz,blockId,disguiseWater)
   disguiseActive = true
   phase = "DISGUISE_IN"
   phaseTime = 0
@@ -795,18 +831,22 @@ local function updateDisguiseVoxels(px,py,pz,sy,cy,walkPhase,walkAmount,airborne
   for i = 1, math.min(#nodes,#voxels) do
     local v = voxels[i]
     local p,tx,ty,tz,color
+    local voxelOpacity = 1
     if entering then
       local h = clamp(v.y/1.71,0,1)
       p = smooth((phaseTime-h*0.12)/0.62)
       tx,ty,tz = v.disguiseTargetX,v.disguiseTargetY,v.disguiseTargetZ
       color = v.disguiseColor
+      voxelOpacity = 1 - smooth((phaseTime - 0.55) / 0.24)
     elseif leaving then
       p = smooth(phaseTime/0.78)
       local lx,ly,lz = animatedLocal(v,walkPhase,walkAmount,airborne,bodyBob)
       tx,ty,tz = worldPoint(lx,ly,lz,px,py,pz,sy,cy)
       color = v.baseColor
+      voxelOpacity = p
     else
       p = 1
+      voxelOpacity = 0
       tx,ty,tz = v.disguiseTargetX,v.disguiseTargetY,v.disguiseTargetZ
       color = v.disguiseColor
     end
@@ -823,11 +863,20 @@ local function updateDisguiseVoxels(px,py,pz,sy,cy,walkPhase,walkAmount,airborne
         x=v.px,y=v.py,z=v.pz,
         scale={1/16,1/16,1/16},
         color=color,
-        alpha=v.alpha,
+        alpha=v.alpha * voxelOpacity,
         yaw=0,pitch=0,roll=0,
         visible=true
       })
     end
+  end
+  if disguiseProxy and disguiseProxy:exists() then
+    local proxyAlpha = 1
+    if entering then
+      proxyAlpha = smooth((phaseTime - 0.48) / 0.34)
+    elseif leaving then
+      proxyAlpha = 1 - smooth(phaseTime / 0.78)
+    end
+    disguiseProxy:set({alpha=proxyAlpha,visible=proxyAlpha>0.001})
   end
   if entering and phaseTime >= 0.82 then
     phase = "DISGUISED"
@@ -839,6 +888,7 @@ local function updateDisguiseVoxels(px,py,pz,sy,cy,walkPhase,walkAmount,airborne
     disguiseActive = false
     disguiseTargets = {}
     disguiseCell = nil
+    clearDisguiseProxy()
     player.freeze(false)
     showStatus("[SkinDeep] Tu as repris ta forme en essaim.")
   end
@@ -1144,6 +1194,7 @@ events.on("world_leave", function()
   disguiseActive = false
   disguiseTargets = {}
   disguiseCell = nil
+  clearDisguiseProxy()
   pcall(function() player.freeze(false) end)
   for i = 1, #transferPreviewNodes do
     local node = transferPreviewNodes[i]
@@ -1156,6 +1207,7 @@ end)
 
 events.on("unload", function()
   clearNodes()
+  clearDisguiseProxy()
   if player.exists() then
     pcall(function() player.hold() end)
     pcall(function() player.freeze(false) end)
