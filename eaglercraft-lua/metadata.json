@@ -1,11 +1,17 @@
 {
   "id": "skindeep",
   "name": "SkinDeep",
-  "version": "0.1.3-skin-voxel",
-  "description": "Prototype Lua 3D de transformation en essaim de voxels pour Eaglercraft 26.x.",
-  "authors": ["ElouanLJ"],
-  "permissions": [],
+  "version": "0.1.4-solo-transfer",
+  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4, fonctionnalités locales réservées au solo.",
+  "authors": [
+    "ElouanLJ"
+  ],
+  "permissions": [
+    "world"
+  ],
   "main": "main.lua",
   "api": 1,
-  "minecraft": ["26.*"]
+  "minecraft": [
+    "26.*"
+  ]
 }
