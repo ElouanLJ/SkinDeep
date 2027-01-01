@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   package:
@@ -20,7 +20,7 @@ jobs:
       - name: Install Lua 5.4
         run: |
           sudo apt-get update
-          sudo apt-get install -y lua5.4 zip
+          sudo apt-get install -y lua5.4 zip unzip
 
       - name: Check Lua syntax
         run: luac5.4 -p eaglercraft-lua/main.lua
@@ -32,20 +32,39 @@ jobs:
           from pathlib import Path
           p = Path("eaglercraft-lua/metadata.json")
           data = json.loads(p.read_text())
+          required = ("id", "name", "version", "main", "api", "permissions")
+          for key in required:
+              assert key in data, f"Missing metadata field: {key}"
           assert data["main"] == "main.lua"
           assert data["api"] == 1
           assert "26.4" in data["minecraft"]
           assert Path("eaglercraft-lua/main.lua").is_file()
           PY
 
-      - name: Package mod
+      - name: Build and verify direct-import ZIP
         run: |
+          mkdir -p dist
           cd eaglercraft-lua
-          zip -9 ../SkinDeep-Eaglercraft-26.4-Lua-prototype.zip metadata.json main.lua
+          zip -9 ../dist/SkinDeep-Eaglercraft-26.4-Lua.zip metadata.json main.lua
+          cd ../dist
+          unzip -l SkinDeep-Eaglercraft-26.4-Lua.zip
+          unzip -p SkinDeep-Eaglercraft-26.4-Lua.zip metadata.json | python3 -m json.tool
 
-      - name: Upload installable package
+      - name: Publish direct ZIP in repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/SkinDeep-Eaglercraft-26.4-Lua.zip
+          if git diff --cached --quiet; then
+            echo "Package unchanged"
+          else
+            git commit -m "Build direct-import Eaglercraft Lua package"
+            git push
+          fi
+
+      - name: Upload backup artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SkinDeep-Eaglercraft-26.4-Lua-prototype
-          path: SkinDeep-Eaglercraft-26.4-Lua-prototype.zip
+          name: SkinDeep-Eaglercraft-26.4-Lua
+          path: dist/SkinDeep-Eaglercraft-26.4-Lua.zip
           if-no-files-found: error
