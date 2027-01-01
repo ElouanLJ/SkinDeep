@@ -214,6 +214,19 @@ public final class SkinModelLayout {
         return List.copyOf(mapped);
     }
 
+    /** Samples the front texture texel for a solid voxel at the given model coordinates. */
+    public int sampleFrontColor(SkinTexture texture, Part part, int x, int y) {
+        FaceUv base = faces(part, Layer.BASE).stream()
+                .filter(face -> face.face() == Face.FRONT).findFirst().orElseThrow();
+        FaceUv outer = faces(part, Layer.OUTER).stream()
+                .filter(face -> face.face() == Face.FRONT).findFirst().orElse(null);
+        int sx = Math.min(base.width() - 1, Math.max(0, x));
+        int sy = Math.min(base.height() - 1, Math.max(0, y));
+        int baseArgb = pixelAt(texture, base, sx, sy);
+        int outerArgb = outer == null ? 0 : pixelAt(texture, outer, sx, sy);
+        return (outerArgb >>> 24) == 0 ? baseArgb : compositeOver(outerArgb, baseArgb);
+    }
+
     private static int pixelAt(SkinTexture texture, FaceUv face, int x, int y) {
         int sourceX = face.u() + (face.mirrorU() ? face.width() - 1 - x : x);
         return texture.argbAt(sourceX, face.v() + y);
