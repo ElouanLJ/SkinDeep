@@ -1,6 +1,5 @@
 package fr.skindepth;
 
-import fr.skindepth.skin.ArmorVoxelGeometry;
 import fr.skindepth.skin.SkinDeepRenderer;
 import fr.skindepth.skin.SkinModelLayout;
 import fr.skindepth.skin.SkinTexture;
@@ -17,7 +16,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -121,9 +119,7 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
     private void renderSkin(Player player, SkinTexture texture, boolean slimArms) {
         SkinModelLayout layout = texture.height() == 32
                 ? SkinModelLayout.legacy() : SkinModelLayout.modern(slimArms);
-        List<SkinVoxelGeometry.Voxel> voxels = new ArrayList<>(
-                SkinVoxelGeometry.solidVoxels(layout, texture));
-        voxels.addAll(ArmorVoxelGeometry.fromInventory(player.getInventory()));
+        List<SkinVoxelGeometry.Voxel> voxels = SkinVoxelGeometry.solidVoxels(layout, texture);
         int maximumPixels = Math.max(1, getConfig().getInt("renderer.maximum-pixels", 2400));
 
         try {
