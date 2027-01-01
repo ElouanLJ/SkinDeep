@@ -728,8 +728,10 @@ events.on("world_leave", function()
   phaseTime = 0
   transferAiming = false
   transfer = nil
-  if transferAimNode and transferAimNode:exists() then transferAimNode:remove() end
-  hideTransferPreview()
+  for i = 1, #transferPreviewNodes do
+    local node = transferPreviewNodes[i]
+    if node and node:exists() then node:remove() end
+  end
   transferPreviewNodes = {}
   lastX, lastY, lastZ = nil, nil, nil
   gaitPhase = 0
