@@ -619,17 +619,17 @@ local function appendDisguiseFace(out, x1, y1, z1, x2, y2, z2, face, color)
     for i = 0, a - 1 do
       local x, y, z
       if face == "west" then
-        x,y,z = x1 - 0.03125, y1 + (j+0.5)*(y2-y1)/b, z1 + (i+0.5)*(z2-z1)/a
+        x,y,z = x1 + 0.03125, y1 + (j+0.5)*(y2-y1)/b, z1 + (i+0.5)*(z2-z1)/a
       elseif face == "east" then
-        x,y,z = x2 + 0.03125, y1 + (j+0.5)*(y2-y1)/b, z1 + (i+0.5)*(z2-z1)/a
+        x,y,z = x2 - 0.03125, y1 + (j+0.5)*(y2-y1)/b, z1 + (i+0.5)*(z2-z1)/a
       elseif face == "north" then
-        x,y,z = x1 + (i+0.5)*(x2-x1)/a, y1 + (j+0.5)*(y2-y1)/b, z1 - 0.03125
+        x,y,z = x1 + (i+0.5)*(x2-x1)/a, y1 + (j+0.5)*(y2-y1)/b, z1 + 0.03125
       elseif face == "south" then
-        x,y,z = x1 + (i+0.5)*(x2-x1)/a, y1 + (j+0.5)*(y2-y1)/b, z2 + 0.03125
+        x,y,z = x1 + (i+0.5)*(x2-x1)/a, y1 + (j+0.5)*(y2-y1)/b, z2 - 0.03125
       elseif face == "down" then
-        x,y,z = x1 + (i+0.5)*(x2-x1)/a, y1 - 0.03125, z1 + (j+0.5)*(z2-z1)/b
+        x,y,z = x1 + (i+0.5)*(x2-x1)/a, y1 + 0.03125, z1 + (j+0.5)*(z2-z1)/b
       else
-        x,y,z = x1 + (i+0.5)*(x2-x1)/a, y2 + 0.03125, z1 + (j+0.5)*(z2-z1)/b
+        x,y,z = x1 + (i+0.5)*(x2-x1)/a, y2 - 0.03125, z1 + (j+0.5)*(z2-z1)/b
       end
       out[#out+1] = {x=x,y=y,z=z,color=shadeColor(color,shade),nx=nx,ny=ny,nz=nz}
     end
