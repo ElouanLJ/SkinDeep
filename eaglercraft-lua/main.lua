@@ -84,8 +84,8 @@ local function buildBody()
   local shirt = {0x4B78C2, 0x3D68B0, 0x5D8BD0, 0x355B9B}
   local pants = {0x34445F, 0x405572, 0x29384F}
   local shoes = {0x292929, 0x414141}
-  box(-0.25, 1.50, 0, 8, 8, 8, skin)
-  box(-0.25, 0.75, 0, 8, 12, 4, shirt)
+  box(0, 1.50, 0, 8, 8, 8, skin)
+  box(0, 0.75, 0, 8, 12, 4, shirt)
   box(-0.375, 0.76, 0, 4, 12, 4, skin)
   box(0.375, 0.76, 0, 4, 12, 4, skin)
   box(-0.125, 0.00, 0, 4, 12, 4, pants)
@@ -118,7 +118,7 @@ local function spawnNodes()
   local px, py, pz = player.pos()
   local yaw = math.rad(player.yaw())
   local sy, cy = math.sin(yaw), math.cos(yaw)
-  for i = 1, math.min(#voxels, 480) do
+  for i = 1, #voxels do
     local v = voxels[i]
     local wx, wy, wz = worldPoint(v.x, v.y, v.z, px, py, pz, sy, cy)
     v.px, v.py, v.pz = wx, wy, wz
@@ -138,6 +138,12 @@ local function beginMorphIn()
   phase = "MORPH_IN"
   phaseTime = 0
   buildBody()
+  if scene.count() + #voxels > 8192 then
+    active = false
+    phase = "HUMAN"
+    chat.print("[SkinDeep] Pas assez de place pour afficher le corps complet. Désactive quelques mods 3D.")
+    return
+  end
   spawnNodes()
   player.setVisible(false)
 end
@@ -326,4 +332,4 @@ events.on("unload", function()
   if player.exists() then player.setVisible(true) end
 end)
 
-mod.log("SkinDeep Lua port prototype loaded. Press V in a world.")
+mod.log("SkinDeep Lua port prototype loaded: full 1,366-voxel body. Press V in a world.")
