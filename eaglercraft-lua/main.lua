@@ -115,6 +115,7 @@ end
 local function animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
   local x, y, z = v.x, v.y + bodyBob, v.z
   local angle = 0
+  local stride = math.sin(walkPhase)
   local pX, pY = 0, 0
   local part = v.part
   if part == "right_arm" or part == "right_sleeve" then
