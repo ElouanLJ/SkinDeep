@@ -1,8 +1,8 @@
 {
   "id": "skindeep",
   "name": "SkinDeep",
-  "version": "0.1.6-actionbar",
-  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4. Les notifications s’affichent temporairement dans la barre d’action.",
+  "version": "0.1.7-transfer-preview",
+  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4. Aperçu translucide du joueur en voxels à la destination du transfert.",
   "authors": [
     "ElouanLJ"
   ],
