@@ -4,7 +4,7 @@ local phaseTime = 0
 local clock = 0
 local voxels = {}
 local nodes = {}
-local cubeMesh = nil
+local cubeMeshes = {}
 local lastX, lastY, lastZ = nil, nil, nil
 local velX, velY, velZ = 0, 0, 0
 local bodyYaw = 0
@@ -76,6 +76,7 @@ local function buildBody()
     v.alpha = data[5]
     v.layer = data[6]
     v.part = data[7] or "torso"
+    v.face = data[8] or "front"
     -- Fabric SwarmRenderer.layoutVoxel: idleSize = 0.78 * (0.85 + 0.3 * r0).
     -- Each skin pixel is therefore a slightly different, smaller voxel,
     -- leaving the characteristic irregular gaps instead of a solid block grid.
@@ -91,10 +92,26 @@ local function clearNodes()
   nodes = {}
 end
 
-local function makeMesh()
-  if not cubeMesh then
-    cubeMesh = scene.mesh({{type = "box", size = {1, 1, 1}, color = 0xFFFFFF}})
+local FACE_ROTATION = {
+  front = {0, 0, 0},
+  back = {180, 0, 0},
+  right = {90, 0, 0},
+  left = {-90, 0, 0},
+  top = {0, -90, 0},
+  bottom = {0, 90, 0}
+}
+
+local function makeMesh(face)
+  if not cubeMeshes[face] then
+    local r = FACE_ROTATION[face] or FACE_ROTATION.front
+    cubeMeshes[face] = scene.mesh({{
+      type = "box",
+      size = {1, 1, 0.02},
+      rotate = r,
+      color = 0xFFFFFF
+    }})
   end
+  return cubeMeshes[face]
 end
 
 local function worldPoint(x, y, z, px, py, pz, sy, cy)
@@ -164,7 +181,6 @@ end
 
 local function spawnNodes()
   clearNodes()
-  makeMesh()
   local px, py, pz = player.pos()
   bodyYaw = facingYaw()
   bodySin, bodyCos = math.sin(bodyYaw), math.cos(bodyYaw)
@@ -175,9 +191,9 @@ local function spawnNodes()
     local wx, wy, wz = worldPoint(lx, ly, lz, px, py, pz, sy, cy)
     v.px, v.py, v.pz = wx, wy, wz
     nodes[i] = scene.add({
-      mesh = cubeMesh,
+      mesh = makeMesh(v.face),
       at = {wx, wy, wz},
-      scale = v.size,
+      scale = {v.size, v.size, v.size},
       color = v.color,
       alpha = v.alpha,
       bright = false,
@@ -360,7 +376,7 @@ local function update(dt)
     end
     local node = nodes[i]
     if node and node:exists() then
-      node:set({x = v.px, y = v.py, z = v.pz, scale = v.size})
+      node:set({x = v.px, y = v.py, z = v.pz, scale = {v.size, v.size, v.size}})
     end
   end
   lastX, lastY, lastZ = px, py, pz
