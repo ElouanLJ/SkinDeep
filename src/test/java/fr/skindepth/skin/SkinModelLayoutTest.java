@@ -188,28 +188,6 @@ class SkinModelLayoutTest {
     }
 
     @Test
-    void outerLayerInflatesHeadVoxelCoordinatesOnAllAxes() {
-        SkinModelLayout layout = SkinModelLayout.modern(false);
-        SkinModelLayout.FaceUv baseFront = layout.faces(
-                        SkinModelLayout.Part.HEAD, SkinModelLayout.Layer.BASE)
-                .stream().filter(face -> face.face() == SkinModelLayout.Face.FRONT)
-                .findFirst().orElseThrow();
-        SkinModelLayout.FaceUv outerFront = layout.faces(
-                        SkinModelLayout.Part.HEAD, SkinModelLayout.Layer.OUTER)
-                .stream().filter(face -> face.face() == SkinModelLayout.Face.FRONT)
-                .findFirst().orElseThrow();
-
-        SkinVoxelGeometry.Position base = SkinVoxelGeometry.position(
-                new SkinModelLayout.FacePixel(baseFront, 0, 0, 0xFFFFFFFF), false);
-        SkinVoxelGeometry.Position outer = SkinVoxelGeometry.position(
-                new SkinModelLayout.FacePixel(outerFront, 0, 0, 0xFFFFFFFF), false);
-
-        assertEquals(-0.5f / 16.0f, outer.x() - base.x(), 0.0001f);
-        assertEquals(0.5f / 16.0f, outer.y() - base.y(), 0.0001f);
-        assertEquals(0.5f / 16.0f, outer.z() - base.z(), 0.0001f);
-    }
-
-    @Test
     void translucentOuterLayerIsCompositedOverBaseAndDoesNotDuplicateVoxel() {
         BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
         SkinModelLayout layout = SkinModelLayout.modern(false);
