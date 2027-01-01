@@ -1,0 +1,52 @@
+name: Decompile original SkinDeep reference
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/decompile-reference.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Download original reference JAR
+        run: |
+          curl -fL --retry 3 \
+            "https://github.com/ElouanLJ/SkinDeepMod/raw/refs/heads/main/skindeep-0.8.0-1.21.11-fabric%20%281%29.jar" \
+            -o /tmp/skindeep-original.jar
+          test "$(stat -c%s /tmp/skindeep-original.jar)" -gt 500000
+
+      - name: Decompile
+        run: |
+          curl -fL --retry 3 \
+            "https://repo.maven.apache.org/maven2/org/benf/cfr/0.152/cfr-0.152.jar" \
+            -o /tmp/cfr.jar
+          mkdir -p reference-source
+          java -jar /tmp/cfr.jar /tmp/skindeep-original.jar \
+            --outputdir reference-source --silent true
+          find reference-source -type f | sort | head -200
+
+      - name: Commit decompiled reference sources
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reference-source
+          if ! git diff --cached --quiet; then
+            git commit -m "Add decompiled SkinDeep reference sources"
+            git push
+          fi
