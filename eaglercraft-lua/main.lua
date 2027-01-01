@@ -304,8 +304,8 @@ local function transferWorldReady()
     chat.print("[SkinDeep] Entre dans un monde avant d'utiliser cette capacité.")
     return false
   end
-  if not world.canEdit() then
-    chat.print("[SkinDeep] Autorise la permission « monde » pour SkinDeep dans Zeus.")
+  if not game.supports("automation") then
+    chat.print("[SkinDeep] Cette version de Zeus ne prend pas en charge l'automatisation nécessaire au transfert.")
     return false
   end
   return true
@@ -388,7 +388,6 @@ local function requestTransfer()
     local v = voxels[i]
     v.fromX, v.fromY, v.fromZ = v.px, v.py, v.pz
   end
-  player.hold(px, py, pz)
   phase = "TRANSFER"
   phaseTime = 0
   chat.print("[SkinDeep] Transfert des voxels en cours.")
@@ -600,13 +599,20 @@ local function update(dt)
 
   if phase == "TRANSFER" and transfer and phaseTime >= 1.15 then
     local tx, ty, tz = transfer.x, transfer.y, transfer.z
-    player.teleport(tx, ty, tz)
-    player.hold()
-    lastX, lastY, lastZ = tx, ty, tz
+    local ok, err = pcall(function()
+      -- automation exposes setPosition on servers; the server remains authoritative
+      -- and may correct the position if it does not accept the move.
+      player.setPosition(tx, ty, tz)
+    end)
     transfer = nil
     phase = "SWARM"
     phaseTime = 0
-    chat.print("[SkinDeep] Transfert terminé.")
+    if ok then
+      lastX, lastY, lastZ = player.pos()
+      chat.print("[SkinDeep] Demande de transfert envoyée. Le serveur peut encore corriger ta position.")
+    else
+      chat.print("[SkinDeep] Le transfert a été refusé par Zeus : " .. tostring(err))
+    end
   elseif phase == "MORPH_IN" and phaseTime >= 0.9 then
     phase = "SWARM"
     phaseTime = 0
@@ -637,6 +643,12 @@ keys.bind({
 
 events.on("tick", function()
   update(1 / 20)
+end)
+
+-- Keep the player still while the voxel swarm travels. This uses the
+-- automation movement event rather than player.hold(), which is own-world only.
+events.on("move", function(e)
+  if phase == "TRANSFER" then e:cancel() end
 end)
 
 events.on("frame", function(dt)
