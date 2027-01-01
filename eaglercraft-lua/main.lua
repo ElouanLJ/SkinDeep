@@ -52,8 +52,8 @@ local function buildBody()
   local shoes = {0x292929, 0x414141}
   box(-0.25, 1.50, 0, 8, 8, 8, skin)
   box(-0.25, 0.75, 0, 8, 12, 4, shirt)
-  box(-0.44, 0.76, 0, 4, 12, 4, skin)
-  box(0.44, 0.76, 0, 4, 12, 4, skin)
+  box(-0.375, 0.76, 0, 4, 12, 4, skin)
+  box(0.375, 0.76, 0, 4, 12, 4, skin)
   box(-0.125, 0.00, 0, 4, 12, 4, pants)
   box(0.125, 0.00, 0, 4, 12, 4, pants)
   box(-0.125, -0.02, 0, 4, 2, 5, shoes)
@@ -80,9 +80,15 @@ local function spawnNodes()
   local n = math.min(#voxels, 480)
   for i = 1, n do
     local v = voxels[i]
+    local px, py, pz = player.pos()
+    local yaw = math.rad(player.yaw())
+    local sy, cy = math.sin(yaw), math.cos(yaw)
+    local wx = px + v.x * cy - v.z * sy
+    local wz = pz + v.x * sy + v.z * cy
+    v.px, v.py, v.pz = wx, py + v.y, wz
     nodes[i] = scene.add({
       mesh = cubeMesh,
-      at = {v.px, v.py, v.pz},
+      at = {wx, py + v.y, wz},
       scale = v.size,
       color = v.color,
       bright = false,
@@ -173,6 +179,11 @@ events.on("world_leave", function()
     clearNodes()
     enabled = false
   end
+end)
+
+events.on("unload", function()
+  clearNodes()
+  if player.exists() then player.setVisible(true) end
 end)
 
 mod.log("SkinDeep Lua prototype loaded. Press V in a world.")
