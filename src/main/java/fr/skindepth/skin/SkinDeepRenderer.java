@@ -64,8 +64,15 @@ public final class SkinDeepRenderer {
                 // prevent some compatible clients from receiving the entity spawn packet.
                 display.setVisibleByDefault(true);
                 float voxelScale = 1.0f;
-                Quaternionf voxelRotation = new Quaternionf();
-                display.setTransformation(pixelTransform(0.0f, voxelScale, voxelRotation));
+                Vector3f spinAxis = new Vector3f(
+                        noise(pixelSeed + 0x632BE59BD9B4E019L) - 0.5f,
+                        noise(pixelSeed + 0x94D049BB133111EBL) - 0.5f,
+                        noise(pixelSeed + 0xD1B54A32D192ED03L) - 0.5f);
+                if (spinAxis.lengthSquared() < 0.0001f) spinAxis.set(0.0f, 1.0f, 0.0f);
+                spinAxis.normalize();
+                float spinRate = 7.0f + noise(pixelSeed + 0xA0761D6478BD642FL) * 11.0f;
+                float spinPhase = noise(pixelSeed + 0xE7037ED1A0B428DBL) * 6.2831855f;
+                display.setTransformation(pixelTransform(0.0f, voxelScale, new Quaternionf()));
                 display.setInterpolationDuration(0);
                 display.setTeleportDuration(0);
                 display.setBrightness(new Display.Brightness(15, 15));
@@ -77,7 +84,7 @@ public final class SkinDeepRenderer {
                 display.setPersistent(false);
                 displays.add(new PixelDisplay(display.getUniqueId(), local, voxel.part(),
                         activationDelay, jitterX, jitterY, jitterZ, trailWeight,
-                        voxelScale, voxelRotation));
+                        voxelScale, spinAxis, spinRate, spinPhase));
             }
         } catch (RuntimeException exception) {
             for (PixelDisplay pixelDisplay : displays) {
@@ -162,6 +169,7 @@ public final class SkinDeepRenderer {
             return;
         }
         float yaw = current.getYaw();
+        model.animationClock += 0.18f;
         org.bukkit.util.Vector velocity = target.getVelocity();
         double horizontalSpeed = Math.sqrt(velocity.getX() * velocity.getX()
                 + velocity.getZ() * velocity.getZ());
@@ -169,6 +177,18 @@ public final class SkinDeepRenderer {
         boolean sprinting = target.isSprinting();
         boolean swimming = target.isSwimming();
         boolean gliding = target.isGliding();
+        boolean onGround = target.isOnGround();
+        if (onGround && !model.wasOnGround && model.lastVerticalVelocity < -0.55f) {
+            model.landingPulse = 1.0f;
+            model.landingStrength = Math.min(0.34f,
+                    Math.max(0.10f, (-model.lastVerticalVelocity - 0.45f) * 0.12f));
+        }
+        model.wasOnGround = onGround;
+        model.lastVerticalVelocity = (float) velocity.getY();
+        if (model.landingPulse > 0.0f) {
+            model.landingPulse = Math.max(0.0f, model.landingPulse - 0.075f);
+        }
+        float landingEnvelope = (float) Math.sin((1.0f - model.landingPulse) * Math.PI);
         double totalSpeed = Math.sqrt(velocity.getX() * velocity.getX()
                 + velocity.getY() * velocity.getY() + velocity.getZ() * velocity.getZ());
         float intensity;
@@ -189,11 +209,16 @@ public final class SkinDeepRenderer {
                 : gliding || sneaking ? 0.0f
                 : (float) Math.sin(model.animationPhase) * 0.68f * intensity
                     * (sprinting ? 1.25f : 1.0f);
-        float bodyPitch = swimming || gliding ? (float) (Math.PI / 2.0) : 0.0f;
+        float bodyPitch = swimming || gliding ? (float) (Math.PI / 2.0)
+                : sprinting ? -0.10f * intensity : sneaking ? 0.07f : 0.0f;
         float bodyPivotY = swimming || gliding ? 0.4f : 1.5f;
+        float breathing = (float) Math.sin(model.animationClock * 0.075f) * 0.009f;
+        float stepBob = intensity > 0.02f
+                ? Math.abs((float) Math.sin(model.animationPhase * 2.0f)) * 0.026f * intensity
+                : 0.0f;
         float headPitch = sneaking ? 0.0f : (float) Math.toRadians(current.getPitch());
         headPitch = Math.max(-1.2f, Math.min(1.2f, headPitch));
-        Pose pose = new Pose(bodyPitch, headPitch, swing, 0.0f,
+        Pose pose = new Pose(bodyPitch, headPitch, swing, breathing + stepBob,
                 bodyPivotY, swimming, gliding);
         boolean moved = !model.lastOrigin.getWorld().equals(current.getWorld())
                 || model.lastOrigin.distanceSquared(current) >= 0.0004
@@ -216,8 +241,8 @@ public final class SkinDeepRenderer {
             model.compactBlend = compactTarget;
         }
         boolean compactAnimating = Math.abs(previousCompactBlend - model.compactBlend) > 0.001f;
-        boolean animated = activating || compactAnimating || model.lastPose == null
-                || !model.lastPose.approximatelyEquals(pose);
+        boolean animated = activating || compactAnimating || model.landingPulse > 0.0f
+                || model.lastPose == null || !model.lastPose.approximatelyEquals(pose);
         if (!moved && !animated) return;
 
         Location renderOrigin = current.clone().add(0.0, pose.verticalOffset(), 0.0);
@@ -237,13 +262,28 @@ public final class SkinDeepRenderer {
                 float progress = Math.max(0.0f, Math.min(1.0f,
                         (model.activationTicks - pixelDisplay.activationDelay()) / 10.0f));
                 if (activating || progress < 1.0f) {
-                    display.setTransformation(pixelTransform(progress, pixelDisplay.voxelScale(), pixelDisplay.rotation()));
+                    float spinAngle = (model.animationClock * pixelDisplay.spinRate()
+                            + pixelDisplay.spinPhase()) * (1.0f - progress);
+                    Quaternionf spin = new Quaternionf().rotationAxis(
+                            spinAngle, pixelDisplay.spinAxis());
+                    display.setTransformation(pixelTransform(
+                            progress, pixelDisplay.voxelScale(), spin));
                 }
 
                 Vector3f animatedPosition = applyPose(
                         pixelDisplay.localPosition(), pixelDisplay.part(), pose);
                 animatedPosition.add(pixelDisplay.jitterX(),
                         pixelDisplay.jitterY(), pixelDisplay.jitterZ());
+                if (landingEnvelope > 0.001f) {
+                    float spill = model.landingStrength * landingEnvelope;
+                    float radial = (float) Math.sqrt(animatedPosition.x * animatedPosition.x
+                            + animatedPosition.z * animatedPosition.z);
+                    if (radial > 0.0001f) {
+                        animatedPosition.x += animatedPosition.x / radial * spill;
+                        animatedPosition.z += animatedPosition.z / radial * spill;
+                    }
+                    animatedPosition.y *= 1.0f - spill * 0.42f;
+                }
 
                 if (sprinting && pixelDisplay.trailWeight() > 0.72f) {
                     float trail = Math.min(0.18f, (float) horizontalSpeed * 0.35f)
@@ -415,7 +455,7 @@ public final class SkinDeepRenderer {
                                 SkinModelLayout.Part part, float activationDelay,
                                 float jitterX, float jitterY, float jitterZ,
                                 float trailWeight, float voxelScale,
-                                Quaternionf rotation) { }
+                                Vector3f spinAxis, float spinRate, float spinPhase) { }
 
     private static final class RenderedModel {
         private final UUID playerId;
@@ -424,6 +464,11 @@ public final class SkinDeepRenderer {
         private Location lastOrigin;
         private float lastYaw;
         private float animationPhase;
+        private float animationClock;
+        private float landingPulse;
+        private float landingStrength;
+        private float lastVerticalVelocity;
+        private boolean wasOnGround;
         private float activationTicks;
         private float compactBlend;
         private boolean reassembling;
