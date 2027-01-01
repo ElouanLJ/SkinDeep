@@ -16,6 +16,10 @@ local transferPreviewNodes = {}
 local transferPreviewStride = 1
 local climbEnabled = false
 local climbNoticeCooldown = 0
+local disguiseTargets = {}
+local disguiseCell = nil
+local disguiseWater = false
+local disguiseActive = false
 local BODY_SCALE = 0.90
 
 -- Replace chat spam with one temporary action-bar style status message.
@@ -126,6 +130,7 @@ local function buildBody()
     v.bvx, v.bvy, v.bvz = basis[4], basis[5], basis[6]
     v.nx, v.ny, v.nz = basis[7], basis[8], basis[9]
     v.size = BODY_SCALE / 16
+    v.baseColor = v.color
   end
 end
 
@@ -541,7 +546,303 @@ local function updateClimb()
   player.setVelocity(wx * speed, vy, wz * speed)
 end
 
+
+local function itemIsProbablyBlock(item)
+  if not item or not item.id then return false end
+  local id = tostring(item.id)
+  if id == "minecraft:water_bucket" then return false end
+  local excluded = {
+    "_sword$","_pickaxe$","_axe$","_shovel$","_hoe$","_helmet$",
+    "_chestplate$","_leggings$","_boots$","_horse_armor$","_spawn_egg$",
+    "_bucket$","_boat$","_chest_boat$","_minecart$","_sign$","_hanging_sign$",
+    "_banner$","_bed$","_sherd$","_template$","_disc$","_record$",
+    "_potion$","_fishing_rod$","_bow$","_crossbow$","_trident$","_shield$",
+    "_elytra$","_shears$","_flint_and_steel$","_compass$","_clock$","_map$",
+    "_book$","_name_tag$","_lead$","_saddle$","_totem_of_undying$",
+    "_apple$","_stew$","_soup$","_bread$","_cookie$","_cake$","_pie$",
+    "_fish$","_beef$","_porkchop$","_chicken$","_mutton$","_rabbit$",
+    "_potato$","_carrot$","_melon_slice$","_berries$","_seeds$","_dye$",
+    "_coal$","_ingot$","_nugget$","_gem$","_shard$","_dust$","_powder$",
+    "_stick$","_string$","_feather$","_leather$","_paper$","_slime_ball$",
+    "_ender_pearl$","_eye_of_ender$","_firework_rocket$","_firework_star$",
+    "_bottle$","_honey_bottle$"
+  }
+  for _, pattern in ipairs(excluded) do
+    if id:match(pattern) then return false end
+  end
+  return id:match("^minecraft:") ~= nil or id:match("^[%w_%-]+:") ~= nil
+end
+
+local function disguisePalette(id, water)
+  if water then return 0x5798D5 end
+  local key = tostring(id or ""):lower()
+  if key:find("grass") or key:find("moss") or key:find("leaves") then return 0x6C9B45 end
+  if key:find("dirt") or key:find("mud") or key:find("podzol") then return 0x8B6545 end
+  if key:find("sand") or key:find(" sandstone") or key:find("sandstone") then return 0xD5C080 end
+  if key:find("oak") or key:find("spruce") or key:find("birch") or key:find("wood") or key:find("planks") then return 0xA47A4C end
+  if key:find("deepslate") or key:find("blackstone") then return 0x55545C end
+  if key:find("wool") or key:find("concrete") or key:find("terracotta") then return 0xA5A0A0 end
+  if key:find("glass") or key:find("ice") then return 0x9CC8D8 end
+  if key:find("bricks") or key:find("brick") then return 0xA45D4E end
+  local h = 0
+  for i = 1, #key do h = (h * 31 + key:byte(i)) & 0xffffff end
+  local r = 95 + (h & 0x7f)
+  local g = 95 + ((h >> 7) & 0x7f)
+  local b = 95 + ((h >> 14) & 0x7f)
+  return (r << 16) | (g << 8) | b
+end
+
+local function shadeColor(color, factor)
+  local r = math.floor(((color >> 16) & 255) * factor)
+  local g = math.floor(((color >> 8) & 255) * factor)
+  local b = math.floor((color & 255) * factor)
+  return (clamp(r,0,255) << 16) | (clamp(g,0,255) << 8) | clamp(b,0,255)
+end
+
+local function appendDisguiseFace(out, x1, y1, z1, x2, y2, z2, face, color)
+  local a, b, nx, ny, nz, shade
+  if face == "west" then
+    a, b, nx, ny, nz, shade = math.max(1,math.ceil((z2-z1)*16)), math.max(1,math.ceil((y2-y1)*16)), -1,0,0,0.78
+  elseif face == "east" then
+    a, b, nx, ny, nz, shade = math.max(1,math.ceil((z2-z1)*16)), math.max(1,math.ceil((y2-y1)*16)), 1,0,0,0.78
+  elseif face == "north" then
+    a, b, nx, ny, nz, shade = math.max(1,math.ceil((x2-x1)*16)), math.max(1,math.ceil((y2-y1)*16)), 0,0,-1,0.88
+  elseif face == "south" then
+    a, b, nx, ny, nz, shade = math.max(1,math.ceil((x2-x1)*16)), math.max(1,math.ceil((y2-y1)*16)), 0,0,1,1.0
+  elseif face == "down" then
+    a, b, nx, ny, nz, shade = math.max(1,math.ceil((x2-x1)*16)), math.max(1,math.ceil((z2-z1)*16)), 0,-1,0,0.58
+  else
+    a, b, nx, ny, nz, shade = math.max(1,math.ceil((x2-x1)*16)), math.max(1,math.ceil((z2-z1)*16)), 0,1,0,1.12
+  end
+  for j = 0, b - 1 do
+    for i = 0, a - 1 do
+      local x, y, z
+      if face == "west" then
+        x,y,z = x1 - 0.03125, y1 + (j+0.5)*(y2-y1)/b, z1 + (i+0.5)*(z2-z1)/a
+      elseif face == "east" then
+        x,y,z = x2 + 0.03125, y1 + (j+0.5)*(y2-y1)/b, z1 + (i+0.5)*(z2-z1)/a
+      elseif face == "north" then
+        x,y,z = x1 + (i+0.5)*(x2-x1)/a, y1 + (j+0.5)*(y2-y1)/b, z1 - 0.03125
+      elseif face == "south" then
+        x,y,z = x1 + (i+0.5)*(x2-x1)/a, y1 + (j+0.5)*(y2-y1)/b, z2 + 0.03125
+      elseif face == "down" then
+        x,y,z = x1 + (i+0.5)*(x2-x1)/a, y1 - 0.03125, z1 + (j+0.5)*(z2-z1)/b
+      else
+        x,y,z = x1 + (i+0.5)*(x2-x1)/a, y2 + 0.03125, z1 + (j+0.5)*(z2-z1)/b
+      end
+      out[#out+1] = {x=x,y=y,z=z,color=shadeColor(color,shade),nx=nx,ny=ny,nz=nz}
+    end
+  end
+end
+
+local function buildDisguiseTargets(cellX, cellY, cellZ, blockId, water)
+  local targets = {}
+  if water then
+    local waterColor = 0x5798D5
+    for z = 0, 47 do
+      for x = 0, 47 do
+        local wave = 0.006 * math.sin(x * 0.55) * math.cos(z * 0.43)
+        targets[#targets+1] = {
+          x=cellX-1.0+(x+0.5)/16, y=cellY+0.035+wave,
+          z=cellZ-1.0+(z+0.5)/16,
+          color=shadeColor(waterColor,0.88+0.12*math.sin((x+z)*0.18))
+        }
+      end
+    end
+    return targets
+  end
+
+  local boxes = nil
+  local nearby = nil
+  local ok, found = pcall(function()
+    return world.find({blockId},{radius=16,limit=1})
+  end)
+  if ok and found and found[1] then nearby = found[1] end
+  if nearby then
+    local okInfo, info = pcall(function()
+      return world.blockInfo(nearby.x,nearby.y,nearby.z)
+    end)
+    if okInfo and info then boxes = info.outline end
+    if (not boxes or #boxes == 0) and okInfo and info then boxes = info.boxes end
+  end
+
+  local color = disguisePalette(blockId,false)
+  if not boxes or #boxes == 0 then
+    boxes = {{x1=0,y1=0,z1=0,x2=1,y2=1,z2=1}}
+    showStatus("[SkinDeep] Forme de bloc approximative : aucun modèle voisin à analyser.")
+  end
+
+  for _, box in ipairs(boxes) do
+    local x1,y1,z1 = box.x1 or 0, box.y1 or 0, box.z1 or 0
+    local x2,y2,z2 = box.x2 or 1, box.y2 or 1, box.z2 or 1
+    if math.abs(x1)>1.1 or math.abs(x2)>1.1 then x1,x2=x1-nearby.x,x2-nearby.x end
+    if math.abs(y1)>1.1 or math.abs(y2)>1.1 then y1,y2=y1-nearby.y,y2-nearby.y end
+    if math.abs(z1)>1.1 or math.abs(z2)>1.1 then z1,z2=z1-nearby.z,z2-nearby.z end
+    x1,x2=clamp(x1,0,1),clamp(x2,0,1)
+    y1,y2=clamp(y1,0,1),clamp(y2,0,1)
+    z1,z2=clamp(z1,0,1),clamp(z2,0,1)
+    if x2>x1 and y2>y1 and z2>z1 then
+      appendDisguiseFace(targets,x1,y1,z1,x2,y2,z2,"west",color)
+      appendDisguiseFace(targets,x1,y1,z1,x2,y2,z2,"east",color)
+      appendDisguiseFace(targets,x1,y1,z1,x2,y2,z2,"north",color)
+      appendDisguiseFace(targets,x1,y1,z1,x2,y2,z2,"south",color)
+      appendDisguiseFace(targets,x1,y1,z1,x2,y2,z2,"down",color)
+      appendDisguiseFace(targets,x1,y1,z1,x2,y2,z2,"up",color)
+    end
+  end
+  if #targets == 0 then
+    appendDisguiseFace(targets,0,0,0,1,1,1,"west",color)
+    appendDisguiseFace(targets,0,0,0,1,1,1,"east",color)
+    appendDisguiseFace(targets,0,0,0,1,1,1,"north",color)
+    appendDisguiseFace(targets,0,0,0,1,1,1,"south",color)
+    appendDisguiseFace(targets,0,0,0,1,1,1,"down",color)
+    appendDisguiseFace(targets,0,0,0,1,1,1,"up",color)
+  end
+  return targets
+end
+
+local function startDisguise()
+  if not active or phase ~= "SWARM" then
+    showStatus("[SkinDeep] Active d'abord la forme en essaim avec V.")
+    return
+  end
+  if not game.supports("automation") then
+    showStatus("[SkinDeep] La dissimulation nécessite la permission automation.")
+    return
+  end
+
+  local main = player.heldItem()
+  local off = player.offhandItem()
+  local water = (main and main.id == "minecraft:water_bucket") or (off and off.id == "minecraft:water_bucket")
+  local chosen = itemIsProbablyBlock(main) and main or (itemIsProbablyBlock(off) and off or nil)
+  if not water and not chosen then
+    showStatus("[SkinDeep] Tiens un bloc ou un seau d'eau pour te dissimuler.")
+    return
+  end
+
+  local px,py,pz = player.pos()
+  local cx,cy,cz = math.floor(px),math.floor(py+0.45),math.floor(pz)
+  local ok, here = pcall(function() return world.blockInfo(cx,cy,cz) end)
+  if not ok or not here or not here.replaceable then
+    showStatus("[SkinDeep] Il n'y a pas assez de place dans ce bloc.")
+    return
+  end
+  local okGround, below = pcall(function() return world.blockInfo(cx,cy-1,cz) end)
+  if not okGround or not below or not below.boxes or #below.boxes == 0 then
+    showStatus("[SkinDeep] Tu dois être sur un sol solide pour te dissimuler.")
+    return
+  end
+
+  disguiseWater = water and true or false
+  local blockId = chosen and chosen.id or "minecraft:water"
+  disguiseTargets = buildDisguiseTargets(cx,cy,cz,blockId,disguiseWater)
+  if #disguiseTargets == 0 then
+    showStatus("[SkinDeep] Impossible de construire cette forme.")
+    return
+  end
+
+  disguiseCell = {x=cx,y=cy,z=cz}
+  disguiseActive = true
+  phase = "DISGUISE_IN"
+  phaseTime = 0
+  player.freeze(true)
+  player.setVelocity(0,0,0)
+  for i,v in ipairs(voxels) do
+    local t = disguiseTargets[((i-1)*7919 % #disguiseTargets)+1]
+    v.disguiseFromX,v.disguiseFromY,v.disguiseFromZ = v.px,v.py,v.pz
+    v.disguiseTargetX,v.disguiseTargetY,v.disguiseTargetZ = t.x,t.y,t.z
+    v.disguiseColor = t.color
+  end
+  showStatus(disguiseWater and "[SkinDeep] Dissimulation en flaque d'eau." or "[SkinDeep] Dissimulation en bloc.")
+end
+
+local function stopDisguise()
+  if phase ~= "DISGUISED" then
+    if phase == "DISGUISE_IN" then
+      showStatus("[SkinDeep] La transformation en bloc est encore en cours.")
+    else
+      showStatus("[SkinDeep] Tu n'es pas dissimulé.")
+    end
+    return
+  end
+  phase = "DISGUISE_OUT"
+  phaseTime = 0
+  for _,v in ipairs(voxels) do
+    v.disguiseFromX,v.disguiseFromY,v.disguiseFromZ = v.px,v.py,v.pz
+  end
+  showStatus("[SkinDeep] Retour à la forme en essaim.")
+end
+
+local function toggleDisguise()
+  if phase == "DISGUISED" then
+    stopDisguise()
+  elseif phase == "DISGUISE_IN" or phase == "DISGUISE_OUT" then
+    showStatus("[SkinDeep] Attends la fin de la transformation.")
+  else
+    startDisguise()
+  end
+end
+
+local function updateDisguiseVoxels(px,py,pz,sy,cy,walkPhase,walkAmount,airborne,bodyBob)
+  local entering = phase == "DISGUISE_IN"
+  local leaving = phase == "DISGUISE_OUT"
+  for i = 1, math.min(#nodes,#voxels) do
+    local v = voxels[i]
+    local p,tx,ty,tz,color
+    if entering then
+      local h = clamp(v.y/1.71,0,1)
+      p = smooth((phaseTime-h*0.12)/0.62)
+      tx,ty,tz = v.disguiseTargetX,v.disguiseTargetY,v.disguiseTargetZ
+      color = v.disguiseColor
+    elseif leaving then
+      p = smooth(phaseTime/0.78)
+      local lx,ly,lz = animatedLocal(v,walkPhase,walkAmount,airborne,bodyBob)
+      tx,ty,tz = worldPoint(lx,ly,lz,px,py,pz,sy,cy)
+      color = v.baseColor
+    else
+      p = 1
+      tx,ty,tz = v.disguiseTargetX,v.disguiseTargetY,v.disguiseTargetZ
+      color = v.disguiseColor
+    end
+    if entering or leaving then
+      v.px = v.disguiseFromX + (tx-v.disguiseFromX)*p
+      v.py = v.disguiseFromY + (ty-v.disguiseFromY)*p
+      v.pz = v.disguiseFromZ + (tz-v.disguiseFromZ)*p
+    else
+      v.px,v.py,v.pz = tx,ty,tz
+    end
+    local node = nodes[i]
+    if node and node:exists() then
+      node:set({
+        x=v.px,y=v.py,z=v.pz,
+        scale={1/16,1/16,1/16},
+        color=color,
+        alpha=v.alpha,
+        yaw=0,pitch=0,roll=0,
+        visible=true
+      })
+    end
+  end
+  if entering and phaseTime >= 0.82 then
+    phase = "DISGUISED"
+    phaseTime = 0
+    showStatus("[SkinDeep] Dissimilation active. Appuie sur B pour redevenir un essaim.")
+  elseif leaving and phaseTime >= 0.82 then
+    phase = "SWARM"
+    phaseTime = 0
+    disguiseActive = false
+    disguiseTargets = {}
+    disguiseCell = nil
+    player.freeze(false)
+    showStatus("[SkinDeep] Tu as repris ta forme en essaim.")
+  end
+end
+
 local function requestToggle()
+  if phase == "DISGUISED" or phase == "DISGUISE_IN" or phase == "DISGUISE_OUT" then
+    showStatus("[SkinDeep] Appuie sur B pour quitter la dissimulation.")
+    return
+  end
   if not game.inWorld() or not player.exists() then
     showStatus("[SkinDeep] Entre dans un monde avant d'utiliser V.")
     return
@@ -696,6 +997,11 @@ local function update(dt)
 
   updateClimb()
   updateTransferMarker()
+  if phase == "DISGUISE_IN" or phase == "DISGUISED" or phase == "DISGUISE_OUT" then
+    updateDisguiseVoxels(px,py,pz,sy,cy,walkPhase,walkAmount,airborne,bodyBob)
+    lastX,lastY,lastZ = px,py,pz
+    return
+  end
   for i = 1, math.min(#nodes, #voxels) do
     local v = voxels[i]
     if phase == "TRANSFER" and transfer then
@@ -783,6 +1089,14 @@ keys.bind({
 })
 
 keys.bind({
+  id = "skindeep.disguise",
+  label = "SkinDeep : dissimulation",
+  default = "b",
+  description = "Se dissimuler dans le bloc tenu ou dans l'eau, puis reprendre la forme essaim",
+  onPress = toggleDisguise
+})
+
+keys.bind({
   id = "skindeep.climb",
   label = "SkinDeep : escalade",
   default = "g",
@@ -821,6 +1135,10 @@ events.on("world_leave", function()
   transferAiming = false
   transfer = nil
   climbEnabled = false
+  disguiseActive = false
+  disguiseTargets = {}
+  disguiseCell = nil
+  pcall(function() player.freeze(false) end)
   for i = 1, #transferPreviewNodes do
     local node = transferPreviewNodes[i]
     if node and node:exists() then node:remove() end
@@ -834,6 +1152,7 @@ events.on("unload", function()
   clearNodes()
   if player.exists() then
     pcall(function() player.hold() end)
+    pcall(function() player.freeze(false) end)
     player.setVisible(true)
   end
   for i = 1, #transferPreviewNodes do
