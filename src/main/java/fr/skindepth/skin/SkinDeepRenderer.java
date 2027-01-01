@@ -4,6 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Player;
@@ -95,8 +96,10 @@ public final class SkinDeepRenderer {
         }
 
         boolean wasInvisible = target.isInvisible();
+        var scaleAttribute = target.getAttribute(Attribute.SCALE);
+        double originalScale = scaleAttribute == null ? 1.0 : scaleAttribute.getBaseValue();
         RenderedModel model = new RenderedModel(target.getUniqueId(), displays,
-                origin.getWorld().getUID(), origin.clone(), origin.getYaw(), wasInvisible);
+                origin.getWorld().getUID(), origin.clone(), origin.getYaw(), wasInvisible, originalScale);
         // Hide the vanilla player model for the transforming player too.
         target.setInvisible(true);
         if (hideOriginalPlayer) {
@@ -130,6 +133,8 @@ public final class SkinDeepRenderer {
         Player target = Bukkit.getPlayer(playerId);
         if (target != null) {
             target.setInvisible(model.wasInvisible);
+            var scaleAttribute = target.getAttribute(Attribute.SCALE);
+            if (scaleAttribute != null) scaleAttribute.setBaseValue(model.originalScale);
             for (UUID viewerId : model.hiddenViewerIds) {
                 Player viewer = Bukkit.getPlayer(viewerId);
                 if (viewer != null) viewer.showPlayer(plugin, target);
@@ -209,8 +214,10 @@ public final class SkinDeepRenderer {
                 : gliding || sneaking ? 0.0f
                 : (float) Math.sin(model.animationPhase) * 0.68f * intensity
                     * (sprinting ? 1.25f : 1.0f);
+        float fallLean = !onGround && !swimming && !gliding
+                ? Math.max(-0.22f, Math.min(0.22f, -(float) velocity.getY() * 0.09f)) : 0.0f;
         float bodyPitch = swimming || gliding ? (float) (Math.PI / 2.0)
-                : sprinting ? -0.10f * intensity : sneaking ? 0.07f : 0.0f;
+                : (sprinting ? -0.10f * intensity : sneaking ? 0.07f : 0.0f) + fallLean;
         float bodyPivotY = swimming || gliding ? 0.4f : 1.5f;
         float breathing = (float) Math.sin(model.animationClock * 0.075f) * 0.009f;
         float stepBob = intensity > 0.02f
@@ -220,9 +227,6 @@ public final class SkinDeepRenderer {
         headPitch = Math.max(-1.2f, Math.min(1.2f, headPitch));
         Pose pose = new Pose(bodyPitch, headPitch, swing, breathing + stepBob,
                 bodyPivotY, swimming, gliding);
-        boolean moved = !model.lastOrigin.getWorld().equals(current.getWorld())
-                || model.lastOrigin.distanceSquared(current) >= 0.0004
-                || Math.abs(angleDifference(model.lastYaw, yaw)) >= 0.5f;
         if (model.reassembling) {
             model.activationTicks = Math.max(0.0f, model.activationTicks - 2.0f);
             if (model.activationTicks <= 0.0f) {
@@ -240,10 +244,11 @@ public final class SkinDeepRenderer {
         if (Math.abs(compactTarget - model.compactBlend) < 0.015f) {
             model.compactBlend = compactTarget;
         }
-        boolean compactAnimating = Math.abs(previousCompactBlend - model.compactBlend) > 0.001f;
-        boolean animated = activating || compactAnimating || model.landingPulse > 0.0f
-                || model.lastPose == null || !model.lastPose.approximatelyEquals(pose);
-        if (!moved && !animated) return;
+        var scaleAttribute = target.getAttribute(Attribute.SCALE);
+        if (scaleAttribute != null) {
+            // Vanilla sneak height is 1.5 blocks; 0.625 scale makes it 15/16 block.
+            scaleAttribute.setBaseValue(model.originalScale * (1.0 - 0.375 * model.compactBlend));
+        }
 
         Location renderOrigin = current.clone().add(0.0, pose.verticalOffset(), 0.0);
         double radians = Math.toRadians(yaw);
@@ -267,7 +272,7 @@ public final class SkinDeepRenderer {
                     Quaternionf spin = new Quaternionf().rotationAxis(
                             spinAngle, pixelDisplay.spinAxis());
                     display.setTransformation(pixelTransform(
-                            progress, pixelDisplay.voxelScale(), spin));
+                            progress, pixelDisplay.voxelScale(), spin, model.compactBlend));
                 }
 
                 Vector3f animatedPosition = applyPose(
@@ -295,10 +300,12 @@ public final class SkinDeepRenderer {
                             + (animatedPosition.y - 1.0f) * (1.0f + jumpStretch);
                 }
 
+                // Fold the complete body into a true one-block cube (15/16 high hitbox).
+                // Original model bounds are approximately 0.75 x 2.0 x 0.25 blocks.
                 Vector3f compactShape = new Vector3f(
-                        animatedPosition.x * 1.25f,
-                        0.5f + (animatedPosition.y - 0.9f) * 0.53f,
-                        animatedPosition.z * 1.25f);
+                        animatedPosition.x * (4.0f / 3.0f),
+                        animatedPosition.y * 0.5f,
+                        animatedPosition.z * 4.0f);
                 animatedPosition.lerp(compactShape, model.compactBlend);
 
                 Vector3f activationCenter = new Vector3f(0.0f, 0.9f, 0.0f);
@@ -309,30 +316,25 @@ public final class SkinDeepRenderer {
                     model.particleStates.put(pixelDisplay.entityId(), particle);
                 }
 
-                if (activating || model.reassembling) {
-                    // Independent spring-driven voxel motion, inspired by the
-                    // original mod's per-voxel Swarm integration.
-                    final float dt = 0.1f;
-                    float dx = swarmTarget.x - particle.position.x;
-                    float dy = swarmTarget.y - particle.position.y;
-                    float dz = swarmTarget.z - particle.position.z;
-                    float spring = model.reassembling ? 19.0f : 13.0f;
-                    float turbulence = model.reassembling ? 0.035f : 0.11f;
-                    float phase = model.animationPhase + particle.phase;
-                    particle.velocity.x = (particle.velocity.x + dx * spring * dt
-                            + (float) Math.sin(phase * 1.7f) * turbulence * dt) * 0.76f;
-                    particle.velocity.y = (particle.velocity.y + dy * spring * dt
-                            + (float) Math.cos(phase * 1.3f) * turbulence * dt) * 0.76f;
-                    particle.velocity.z = (particle.velocity.z + dz * spring * dt
-                            + (float) Math.sin(phase * 1.1f + particle.phase) * turbulence * dt) * 0.76f;
-                    particle.position.add(particle.velocity.x * dt,
-                            particle.velocity.y * dt, particle.velocity.z * dt);
-                    if (particle.position.distanceSquared(swarmTarget) < 0.0004f
-                            && particle.velocity.lengthSquared() < 0.0004f) {
-                        particle.position.set(swarmTarget);
-                        particle.velocity.zero();
-                    }
-                } else {
+                // Every voxel keeps its own spring/velocity state during all poses,
+                // not only during the initial transformation.
+                final float dt = 0.05f;
+                float dx = swarmTarget.x - particle.position.x;
+                float dy = swarmTarget.y - particle.position.y;
+                float dz = swarmTarget.z - particle.position.z;
+                float spring = model.reassembling ? 24.0f : activating ? 18.0f : 28.0f;
+                float turbulence = activating ? 0.075f : model.reassembling ? 0.02f : 0.002f;
+                float phase = model.animationPhase + particle.phase;
+                particle.velocity.x = (particle.velocity.x + dx * spring * dt
+                        + (float) Math.sin(phase * 1.7f) * turbulence * dt) * 0.74f;
+                particle.velocity.y = (particle.velocity.y + dy * spring * dt
+                        + (float) Math.cos(phase * 1.3f) * turbulence * dt) * 0.74f;
+                particle.velocity.z = (particle.velocity.z + dz * spring * dt
+                        + (float) Math.sin(phase * 1.1f + particle.phase) * turbulence * dt) * 0.74f;
+                particle.position.add(particle.velocity.x * dt,
+                        particle.velocity.y * dt, particle.velocity.z * dt);
+                if (particle.position.distanceSquared(swarmTarget) < 0.00002f
+                        && particle.velocity.lengthSquared() < 0.00002f) {
                     particle.position.set(swarmTarget);
                     particle.velocity.zero();
                 }
@@ -346,10 +348,14 @@ public final class SkinDeepRenderer {
     }
 
     private static Transformation pixelTransform(float progress, float voxelScale,
-                                                 Quaternionf rotation) {
-        float scale = PIXEL * voxelScale * Math.max(0.0f, Math.min(1.0f, progress));
-        return new Transformation(new Vector3f(-scale * 0.5f), new Quaternionf(rotation),
-                new Vector3f(scale), new Quaternionf());
+                                                 Quaternionf rotation, float compactBlend) {
+        float amount = Math.max(0.0f, Math.min(1.0f, progress));
+        float compact = Math.max(0.0f, Math.min(1.0f, compactBlend));
+        float x = PIXEL * voxelScale * (1.0f + compact / 3.0f) * amount;
+        float y = PIXEL * voxelScale * (1.0f - compact * 0.5f) * amount;
+        float z = PIXEL * voxelScale * (1.0f + compact * 3.0f) * amount;
+        return new Transformation(new Vector3f(-x * 0.5f, -y * 0.5f, -z * 0.5f),
+                new Quaternionf(rotation), new Vector3f(x, y, z), new Quaternionf());
     }
 
     private static float noise(long value) {
@@ -477,16 +483,18 @@ public final class SkinDeepRenderer {
         private final java.util.Set<UUID> hiddenViewerIds = new java.util.HashSet<>();
         private final Map<UUID, ParticleState> particleStates = new HashMap<>();
         private final boolean wasInvisible;
+        private final double originalScale;
 
         private RenderedModel(UUID playerId, List<PixelDisplay> displays,
                               UUID worldId, Location lastOrigin, float lastYaw,
-                              boolean wasInvisible) {
+                              boolean wasInvisible, double originalScale) {
             this.playerId = playerId;
             this.displays = List.copyOf(displays);
             this.worldId = worldId;
             this.lastOrigin = lastOrigin;
             this.lastYaw = lastYaw;
             this.wasInvisible = wasInvisible;
+            this.originalScale = originalScale;
             for (PixelDisplay pixel : displays) {
                 long seed = pixel.entityId().getMostSignificantBits()
                         ^ pixel.entityId().getLeastSignificantBits();
