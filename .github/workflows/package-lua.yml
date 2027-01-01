@@ -1,0 +1,51 @@
+name: Package Eaglercraft Lua prototype
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "eaglercraft-lua/**"
+      - ".github/workflows/package-lua.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Lua 5.4
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.4 zip
+
+      - name: Check Lua syntax
+        run: luac5.4 -p eaglercraft-lua/main.lua
+
+      - name: Validate Zeus metadata
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path("eaglercraft-lua/metadata.json")
+          data = json.loads(p.read_text())
+          assert data["main"] == "main.lua"
+          assert data["api"] == 1
+          assert "26.4" in data["minecraft"]
+          assert Path("eaglercraft-lua/main.lua").is_file()
+          PY
+
+      - name: Package mod
+        run: |
+          cd eaglercraft-lua
+          zip -9 ../SkinDeep-Eaglercraft-26.4-Lua-prototype.zip metadata.json main.lua
+
+      - name: Upload installable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: SkinDeep-Eaglercraft-26.4-Lua-prototype
+          path: SkinDeep-Eaglercraft-26.4-Lua-prototype.zip
+          if-no-files-found: error
