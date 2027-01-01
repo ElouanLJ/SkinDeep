@@ -722,51 +722,58 @@ local function captureDisguiseTexture(view)
     if not gl or not gl.available or not gl.available() then
       error("API WebGL indisponible")
     end
-    local width, height = gl.size()
+
+    -- camera.project returns GUI pixels, while readPixels uses framebuffer pixels.
+    local width, height = view.width, view.height
     if not width or not height or width < 1 or height < 1 then
-      error("dimensions du framebuffer invalides")
+      width, height = gl.size()
     end
-    local pixels = gl.u8(width * height * 4)
-    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
-    local mvp = matrix.multiply(view.projection, view.view)
+    local guiWidth, guiHeight = game.width(), game.height()
+    if not width or not height or not guiWidth or not guiHeight or guiWidth < 1 or guiHeight < 1 then
+      error("dimensions écran invalides")
+    end
+
+    -- One reusable RGBA pixel buffer. gl.u8 expects a value table, not a byte count.
+    local pixel = gl.u8{0, 0, 0, 0}
     local count = 0
-    for _, target in ipairs(disguiseTargets) do
-      if target.sourceX then
-        local cx, cy, cz, cw = matrix.transform(
-          mvp,
-          target.sourceX - view.x,
-          target.sourceY - view.y,
-          target.sourceZ - view.z,
-          1
-        )
-        if cw and cw > 0 then
-          local nx, ny = cx / cw, cy / cw
-          if nx >= -1 and nx <= 1 and ny >= -1 and ny <= 1 then
-            local sx = math.floor((nx * 0.5 + 0.5) * width)
-            local sy = math.floor((ny * 0.5 + 0.5) * height)
-            sx = clamp(sx, 0, width - 1)
-            sy = clamp(sy, 0, height - 1)
-            local index = (sy * width + sx) * 4 + 1
-            local red, green, blue, alpha = pixels[index], pixels[index+1], pixels[index+2], pixels[index+3]
+    local total = #disguiseTargets
+    local stride = math.max(1, math.ceil(total / 1200))
+    for index = 1, total, stride do
+      local target = disguiseTargets[index]
+      if target and target.sourceX then
+        local sx, sy, depth = camera.project(target.sourceX, target.sourceY, target.sourceZ)
+        if sx and sy and (depth == nil or depth >= 0) then
+          local fx = math.floor(sx * width / guiWidth)
+          local fy = height - 1 - math.floor(sy * height / guiHeight)
+          if fx >= 0 and fx < width and fy >= 0 and fy < height then
+            gl.readPixels(fx, fy, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+            local red, green, blue, alpha = pixel[1], pixel[2], pixel[3], pixel[4]
             if alpha and alpha > 16 then
               target.color = (red << 16) | (green << 8) | blue
+              target.sampled = true
               count = count + 1
             end
           end
         end
       end
     end
+
+    -- Push the captured colors into the actual voxel records used by scene nodes.
+    for i, v in ipairs(voxels) do
+      local targetIndex = ((i - 1) * 7919 % total) + 1
+      local target = disguiseTargets[targetIndex]
+      if target and target.sampled then
+        v.disguiseColor = target.color
+      end
+    end
     return count
   end)
+
   disguiseCapturePending = false
   if ok and sampled and sampled > 0 then
-    for i, v in ipairs(voxels) do
-      local target = disguiseTargets[((i-1) * 7919 % #disguiseTargets) + 1]
-      if target and target.color then v.disguiseColor = target.color end
-    end
-    showStatus("[SkinDeep] Texture du bloc capturée : " .. tostring(sampled) .. " échantillons.")
+    showStatus("[SkinDeep] Texture capturée : " .. tostring(sampled) .. " points de couleur.")
   else
-    showStatus("[SkinDeep] Capture de texture indisponible : couleurs de secours conservées.")
+    showStatus("[SkinDeep] Capture impossible : couleurs de secours conservées.")
     if not ok then mod.log("SkinDeep texture capture: " .. tostring(sampled)) end
   end
 end
