@@ -10,7 +10,7 @@ local velX, velY, velZ = 0, 0, 0
 local bodyYaw = 0
 local bodySin, bodyCos = 0, 1
 local gaitPhase = 0
-local BODY_SCALE = 0.82
+local BODY_SCALE = 0.90
 
 --__SKIN_VOXELS__
 
