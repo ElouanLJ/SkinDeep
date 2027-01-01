@@ -196,7 +196,7 @@ local function spawnNodes()
       scale = {v.size, v.size, v.size},
       color = v.color,
       alpha = v.alpha,
-      yaw = math.deg(bodyYaw),
+      yaw = -math.deg(bodyYaw),
       pitch = math.deg(limbAngle),
       bright = false,
       shadow = 0
@@ -380,7 +380,7 @@ local function update(dt)
     end
     local node = nodes[i]
     if node and node:exists() then
-      node:set({x = v.px, y = v.py, z = v.pz, yaw = math.deg(bodyYaw), pitch = math.deg(v.limbAngle or 0), scale = {v.size, v.size, v.size}})
+      node:set({x = v.px, y = v.py, z = v.pz, yaw = -math.deg(bodyYaw), pitch = math.deg(v.limbAngle or 0), scale = {v.size, v.size, v.size}})
     end
   end
   lastX, lastY, lastZ = px, py, pz
