@@ -21,6 +21,8 @@ local disguiseCell = nil
 local disguiseWater = false
 local disguiseActive = false
 local disguiseProxy = nil
+local disguiseCapturePending = false
+local disguiseCaptureSource = nil
 local BODY_SCALE = 0.90
 
 -- Replace chat spam with one temporary action-bar style status message.
@@ -631,7 +633,7 @@ local function appendDisguiseFace(out, x1, y1, z1, x2, y2, z2, face, color)
       else
         x,y,z = x1 + (i+0.5)*(x2-x1)/a, y2 - 0.03125, z1 + (j+0.5)*(z2-z1)/b
       end
-      out[#out+1] = {x=x,y=y,z=z,color=shadeColor(color,shade),nx=nx,ny=ny,nz=nz}
+      out[#out+1] = {x=x,y=y,z=z,color=shadeColor(color,shade),nx=nx,ny=ny,nz=nz,face=face,u=(i+0.5)/a,v=(j+0.5)/b}
     end
   end
 end
@@ -699,14 +701,79 @@ local function buildDisguiseTargets(cellX, cellY, cellZ, blockId, water)
     appendDisguiseFace(targets,0,0,0,1,1,1,"down",color)
     appendDisguiseFace(targets,0,0,0,1,1,1,"up",color)
   end
-  -- blockInfo outlines are block-local coordinates; scene nodes need world coordinates.
+  -- Keep source coordinates before moving the disguise to the player's cell.
+  -- The render hook samples the real block pixels at these exact face positions.
   for _, target in ipairs(targets) do
+    if nearby then
+      target.sourceX = nearby.x + target.x
+      target.sourceY = nearby.y + target.y
+      target.sourceZ = nearby.z + target.z
+    end
     target.x = target.x + cellX
     target.y = target.y + cellY
     target.z = target.z + cellZ
   end
-  return targets
+  return targets, nearby
 end
+
+local function captureDisguiseTexture(view)
+  if not disguiseCapturePending or not disguiseCaptureSource then return end
+  local ok, sampled = pcall(function()
+    if not gl or not gl.available or not gl.available() then
+      error("API WebGL indisponible")
+    end
+    local width, height = gl.size()
+    if not width or not height or width < 1 or height < 1 then
+      error("dimensions du framebuffer invalides")
+    end
+    local pixels = gl.u8(width * height * 4)
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+    local mvp = matrix.multiply(view.projection, view.view)
+    local count = 0
+    for _, target in ipairs(disguiseTargets) do
+      if target.sourceX then
+        local cx, cy, cz, cw = matrix.transform(
+          mvp,
+          target.sourceX - view.x,
+          target.sourceY - view.y,
+          target.sourceZ - view.z,
+          1
+        )
+        if cw and cw > 0 then
+          local nx, ny = cx / cw, cy / cw
+          if nx >= -1 and nx <= 1 and ny >= -1 and ny <= 1 then
+            local sx = math.floor((nx * 0.5 + 0.5) * width)
+            local sy = math.floor((ny * 0.5 + 0.5) * height)
+            sx = clamp(sx, 0, width - 1)
+            sy = clamp(sy, 0, height - 1)
+            local index = (sy * width + sx) * 4 + 1
+            local red, green, blue, alpha = pixels[index], pixels[index+1], pixels[index+2], pixels[index+3]
+            if alpha and alpha > 16 then
+              target.color = (red << 16) | (green << 8) | blue
+              count = count + 1
+            end
+          end
+        end
+      end
+    end
+    return count
+  end)
+  disguiseCapturePending = false
+  if ok and sampled and sampled > 0 then
+    for i, v in ipairs(voxels) do
+      local target = disguiseTargets[((i-1) * 7919 % #disguiseTargets) + 1]
+      if target and target.color then v.disguiseColor = target.color end
+    end
+    showStatus("[SkinDeep] Texture du bloc capturée : " .. tostring(sampled) .. " échantillons.")
+  else
+    showStatus("[SkinDeep] Capture de texture indisponible : couleurs de secours conservées.")
+    if not ok then mod.log("SkinDeep texture capture: " .. tostring(sampled)) end
+  end
+end
+
+events.on("render_world", function(view)
+  captureDisguiseTexture(view)
+end)
 
 local function clearDisguiseProxy()
   if disguiseProxy and disguiseProxy:exists() then disguiseProxy:remove() end
@@ -720,6 +787,10 @@ local function startDisguise()
   end
   if not game.supports("automation") then
     showStatus("[SkinDeep] La dissimulation nécessite la permission automation.")
+    return
+  end
+  if not gl or not gl.available or not gl.available() then
+    showStatus("[SkinDeep] Autorise la permission gl dans Zeus pour capturer les textures.")
     return
   end
 
@@ -747,7 +818,11 @@ local function startDisguise()
 
   disguiseWater = water and true or false
   local blockId = chosen and chosen.id or "minecraft:water"
-  disguiseTargets = buildDisguiseTargets(cx,cy,cz,blockId,disguiseWater)
+  disguiseTargets, disguiseCaptureSource = buildDisguiseTargets(cx,cy,cz,blockId,disguiseWater)
+  disguiseCapturePending = not disguiseWater and disguiseCaptureSource ~= nil
+  if not disguiseCapturePending and not disguiseWater then
+    showStatus("[SkinDeep] Aucun bloc source visible à analyser : couleurs de secours utilisées.")
+  end
   if #disguiseTargets == 0 then
     showStatus("[SkinDeep] Impossible de construire cette forme.")
     return
@@ -1155,6 +1230,8 @@ events.on("world_leave", function()
   disguiseActive = false
   disguiseTargets = {}
   disguiseCell = nil
+  disguiseCapturePending = false
+  disguiseCaptureSource = nil
   clearDisguiseProxy()
   pcall(function() player.freeze(false) end)
   for i = 1, #transferPreviewNodes do
