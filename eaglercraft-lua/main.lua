@@ -45,26 +45,39 @@ local function flowZ(x, y, t)
   return math.sin(x * 3.3 - t * 1.2) + math.cos(y * 4.1 + t * 1.4) * 0.6
 end
 
+local FACE_NORMAL = {
+  front = {0, 0, 1},
+  back = {0, 0, -1},
+  right = {1, 0, 0},
+  left = {-1, 0, 0},
+  top = {0, 1, 0},
+  bottom = {0, -1, 0}
+}
+
 local function addVoxel(x, y, z, color, index)
   local r0 = swarmHash(index, 1)
   local r1 = swarmHash(index, 2)
   local r2 = swarmHash(index, 3)
   local r3 = swarmHash(index, 4)
-  local nx, ny, nz = x, y - 0.95, z
-  local length = math.sqrt(nx * nx + ny * ny + nz * nz) + 0.000001
+  local axisTheta = swarmHash(index, 5) * math.pi * 2
+  local axisZ = swarmHash(index, 6) * 2 - 1
+  local ring = math.sqrt(1 - axisZ * axisZ)
   voxels[#voxels + 1] = {
     x = x, y = y, z = z,
     px = x, py = y, pz = z,
     vx = 0, vy = 0, vz = 0,
     cohesion = 1, holdUntil = 0, pin = 1, form = 0,
-    -- BodyFrame.height(k) in the Fabric mod is normalized over 0..1.9 blocks.
+    -- Same per-pixel activation timing as Fabric Swarm.beginMorphIn().
     activation = clamp(y / 1.9, 0, 1) * 0.5 + r0 * 0.12,
-    nx = nx / length, ny = ny / length, nz = nz / length,
+    nx = 0, ny = 0, nz = 1,
     r0 = r0, r1 = r1, r2 = r2, r3 = r3,
     spin = 0,
+    spinX = ring * math.cos(axisTheta),
+    spinY = ring * math.sin(axisTheta),
+    spinZ = axisZ,
     spinRate = (4 + 9 * swarmHash(index, 7)) * (swarmHash(index, 8) < 0.5 and -1 or 1),
     color = color,
-    size = 0.061
+    size = 1 / 16
   }
 end
 
@@ -77,8 +90,9 @@ local function buildBody()
     v.layer = data[6]
     v.part = data[7] or "torso"
     v.face = data[8] or "front"
-    -- Keep adjacent skin texels edge-to-edge: one full pixel per tile.
-    -- The thin depth is defined by the face mesh, not by shrinking its width.
+    local normal = FACE_NORMAL[v.face] or FACE_NORMAL.front
+    v.nx, v.ny, v.nz = normal[1], normal[2], normal[3]
+    -- Fabric starts with a full pixel tile, then changes its footprint per voxel.
     v.size = 1 / 16
   end
 end
@@ -115,6 +129,75 @@ end
 
 local function worldPoint(x, y, z, px, py, pz, sy, cy)
   return px + x * cy + z * sy, py + y, pz - x * sy + z * cy
+end
+
+local function worldVector(x, y, z, limbAngle, sy, cy)
+  local c, sn = math.cos(limbAngle or 0), math.sin(limbAngle or 0)
+  local ly, lz = y * c - z * sn, y * sn + z * c
+  return x * cy + lz * sy, ly, -x * sy + lz * cy
+end
+
+local function quatMul(a, b)
+  return {
+    a[1] * b[1] - a[2] * b[2] - a[3] * b[3] - a[4] * b[4],
+    a[1] * b[2] + a[2] * b[1] + a[3] * b[4] - a[4] * b[3],
+    a[1] * b[3] - a[2] * b[4] + a[3] * b[1] + a[4] * b[2],
+    a[1] * b[4] + a[2] * b[3] - a[3] * b[2] + a[4] * b[1]
+  }
+end
+
+-- Convert Fabric's independent axis-angle spin plus body/limb pose to Zeus Euler angles.
+local function voxelRotation(v, limbAngle)
+  local hb = -bodyYaw * 0.5
+  local hl = (limbAngle or 0) * 0.5
+  local hs = v.spin * 0.5
+  local qb = {math.cos(hb), 0, math.sin(hb), 0}
+  local ql = {math.cos(hl), math.sin(hl), 0, 0}
+  local qs = {
+    math.cos(hs),
+    v.spinX * math.sin(hs),
+    v.spinY * math.sin(hs),
+    v.spinZ * math.sin(hs)
+  }
+  -- Spin is applied to each voxel's own oriented face, not to the whole player.
+  local q = quatMul(quatMul(qs, qb), ql)
+  local w, x, y, z = q[1], q[2], q[3], q[4]
+  local r02 = 2 * (x * z + w * y)
+  local r22 = 1 - 2 * (x * x + y * y)
+  local r12 = 2 * (y * z - x * w)
+  local r10 = 2 * (x * y + w * z)
+  local r11 = 1 - 2 * (x * x + z * z)
+  local yaw = math.atan(r02, r22)
+  local pitch = math.asin(clamp(-r12, -1, 1))
+  local roll = math.atan(r10, r11)
+  return math.deg(yaw), math.deg(pitch), math.deg(roll)
+end
+
+local function voxelRenderState(v, x, y, z, sy, cy, limbAngle)
+  local idleSize = 0.78 * (0.85 + 0.3 * v.r0)
+  local sizeFactor = 1 + (idleSize - 1) * v.form
+  local depthFactor = 0.02 + 0.98 * v.form
+  local size = v.size * sizeFactor
+  local halfDepth = size * depthFactor * 0.5
+  local nx, ny, nz = worldVector(v.nx, v.ny, v.nz, limbAngle, sy, cy)
+  local yaw, pitch, roll = voxelRotation(v, limbAngle)
+  return x - nx * halfDepth, y - ny * halfDepth, z - nz * halfDepth,
+    size, size * depthFactor, yaw, pitch, roll
+end
+
+-- Port of Swarm.updateSpin(): each voxel spins around its own deterministic 3D axis,
+-- then realigns to the nearest quarter-turn as cohesion returns.
+local function updateSpin(v, dt)
+  local detach = math.min(1, (1 - v.cohesion) * 1.5)
+  local angle = v.spin + v.spinRate * dt * detach
+  local aligned = math.floor(angle / (math.pi * 0.5) + 0.5) * (math.pi * 0.5)
+  angle = angle + (aligned - angle) * (1 - math.exp(-dt * 6 * (1 - detach)))
+  if angle > math.pi then
+    angle = angle - math.pi * 2
+  elseif angle < -math.pi then
+    angle = angle + math.pi * 2
+  end
+  v.spin = angle
 end
 
 -- Zeus exposes the player's real yaw in degrees. Minecraft yaw 0 faces +Z;
@@ -190,14 +273,16 @@ local function spawnNodes()
     v.limbAngle = limbAngle
     local wx, wy, wz = worldPoint(lx, ly, lz, px, py, pz, sy, cy)
     v.px, v.py, v.pz = wx, wy, wz
+    local rx, ry, rz, sx, sz, yaw, pitch, roll = voxelRenderState(v, wx, wy, wz, sy, cy, limbAngle)
     nodes[i] = scene.add({
       mesh = makeMesh(v.face),
-      at = {wx, wy, wz},
-      scale = {v.size, v.size, v.size},
+      at = {rx, ry, rz},
+      scale = {sx, sx, sz},
       color = v.color,
       alpha = v.alpha,
-      yaw = -math.deg(bodyYaw),
-      pitch = math.deg(limbAngle),
+      yaw = yaw,
+      pitch = pitch,
+      roll = roll,
       bright = false,
       shadow = 0
     })
@@ -245,9 +330,10 @@ end
 local function launch(v, time)
   v.activation = -1
   local speed = 0.6 + 1.8 * v.r1
-  v.vx = v.nx * speed
-  v.vy = v.ny * speed + 0.4 * v.r2
-  v.vz = v.nz * speed
+  local length = math.sqrt(v.nx * v.nx + v.ny * v.ny + v.nz * v.nz) + 0.000001
+  v.vx = v.nx / length * speed
+  v.vy = v.ny / length * speed + 0.4 * v.r2
+  v.vz = v.nz / length * speed
   v.cohesion = 0
   v.holdUntil = time + 0.08 + 0.3 * v.r3
 end
@@ -288,6 +374,7 @@ local function updateVoxel(v, index, dt, time, moveX, moveY, moveZ, wake, airbor
   if morphOut and v.pin > 0.995 then
     v.px, v.py, v.pz = tx, ty, tz
     v.vx, v.vy, v.vz = 0, 0, 0
+    updateSpin(v, dt)
     return
   end
 
@@ -325,6 +412,7 @@ local function updateVoxel(v, index, dt, time, moveX, moveY, moveZ, wake, airbor
   v.px = v.px + v.vx * dt
   v.py = v.py + v.vy * dt
   v.pz = v.pz + v.vz * dt
+  updateSpin(v, dt)
 end
 
 local function update(dt)
@@ -375,12 +463,26 @@ local function update(dt)
       local tx, ty, tz = worldPoint(lx, ly, lz, px, py, pz, sy, cy)
       v.px, v.py, v.pz = tx, ty, tz
       v.vx, v.vy, v.vz = 0, 0, 0
+      local rest = 1 - wake * (v.r2 ^ 2.5) * 0.85
+      if airborne then rest = math.min(rest, 0.55 + 0.45 * v.r0) end
+      if v.r3 > 0.965 then rest = math.min(rest, 0.55) end
+      if clock >= v.holdUntil then
+        local rate = 3.5 * (rest < v.cohesion and 3 or 1)
+        v.cohesion = v.cohesion + (rest - v.cohesion) * (1 - math.exp(-dt * rate))
+      end
+      updateSpin(v, dt)
     else
       updateVoxel(v, i, dt, clock, moveX, moveY, moveZ, wake, airborne, phase == "MORPH_OUT", px, py, pz, sy, cy, walkPhase, walkAmount, bodyBob)
     end
     local node = nodes[i]
     if node and node:exists() then
-      node:set({x = v.px, y = v.py, z = v.pz, yaw = -math.deg(bodyYaw), pitch = math.deg(v.limbAngle or 0), scale = {v.size, v.size, v.size}})
+      local rx, ry, rz, sx, sz, yaw, pitch, roll =
+        voxelRenderState(v, v.px, v.py, v.pz, sy, cy, v.limbAngle or 0)
+      node:set({
+        x = rx, y = ry, z = rz,
+        yaw = yaw, pitch = pitch, roll = roll,
+        scale = {sx, sx, sz}
+      })
     end
   end
   lastX, lastY, lastZ = px, py, pz
