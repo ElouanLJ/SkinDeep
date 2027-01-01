@@ -12,8 +12,8 @@ local bodySin, bodyCos = 0, 1
 local gaitPhase = 0
 local transferAiming = false
 local transfer = nil
-local transferAimNode = nil
-local transferAimMesh = nil
+local transferPreviewNodes = {}
+local transferPreviewStride = 1
 local BODY_SCALE = 0.90
 
 -- Replace chat spam with one temporary action-bar style status message.
@@ -363,23 +363,66 @@ local function transferDestination()
   return nil
 end
 
+local function hideTransferPreview()
+  for i = 1, #transferPreviewNodes do
+    local node = transferPreviewNodes[i]
+    if node and node:exists() then node:show(false) end
+  end
+end
+
 local function updateTransferMarker()
-  if not transferAiming then
-    if transferAimNode and transferAimNode:exists() then transferAimNode:show(false) end
+  if not transferAiming or not active or #voxels == 0 then
+    hideTransferPreview()
     return
   end
+
   local x, y, z = transferDestination()
   if not x then
-    if transferAimNode and transferAimNode:exists() then transferAimNode:show(false) end
+    hideTransferPreview()
     return
   end
-  if not transferAimMesh then
-    transferAimMesh = scene.mesh({{type = "sphere", radius = 0.16, color = 0x8B7CFF, glow = 0.7}})
+
+  -- A translucent, full-colour copy of the player's voxel body replaces
+  -- the old purple target sphere. It is posed and oriented like the player.
+  local sy, cy = bodySin, bodyCos
+  local count = 0
+  for i = 1, #voxels, transferPreviewStride do
+    count = count + 1
+    local v = voxels[i]
+    local lx, ly, lz, limbAngle = animatedLocal(v, gaitPhase, 0, false, 0)
+    local wx, wy, wz = worldPoint(lx, ly, lz, x, y, z, sy, cy)
+    local rx, ry, rz, sx, sz, yaw, pitch, roll =
+      voxelRenderState(v, wx, wy, wz, sy, cy, limbAngle)
+    local node = transferPreviewNodes[count]
+    if not node or not node:exists() then
+      node = scene.add({
+        mesh = makeMesh(),
+        at = {rx, ry, rz},
+        scale = {sx, sx, sz},
+        color = v.color,
+        alpha = v.alpha * 0.38,
+        yaw = yaw,
+        pitch = pitch,
+        roll = roll,
+        bright = false,
+        shadow = 0
+      })
+      transferPreviewNodes[count] = node
+    else
+      node:set({
+        x = rx, y = ry, z = rz,
+        scale = {sx, sx, sz},
+        color = v.color,
+        alpha = v.alpha * 0.38,
+        yaw = yaw, pitch = pitch, roll = roll,
+        visible = true
+      })
+    end
   end
-  if not transferAimNode or not transferAimNode:exists() then
-    transferAimNode = scene.add({mesh = transferAimMesh, at = {x, y + 0.15, z}, bright = true, shadow = 0})
-  else
-    transferAimNode:set({x = x, y = y + 0.15, z = z, visible = true})
+
+  for i = count + 1, #transferPreviewNodes do
+    local node = transferPreviewNodes[i]
+    if node and node:exists() then node:show(false) end
   end
 end
 
@@ -651,7 +694,7 @@ keys.bind({
   id = "skindeep.transfer",
   label = "SkinDeep : transfert",
   default = "j",
-  description = "Vise une destination puis transfère l'essaim (solo)",
+  description = "Affiche ton aperçu en voxels à destination puis transfère l'essaim",
   onPress = requestTransfer
 })
 
@@ -686,7 +729,8 @@ events.on("world_leave", function()
   transferAiming = false
   transfer = nil
   if transferAimNode and transferAimNode:exists() then transferAimNode:remove() end
-  transferAimNode = nil
+  hideTransferPreview()
+  transferPreviewNodes = {}
   lastX, lastY, lastZ = nil, nil, nil
   gaitPhase = 0
 end)
@@ -697,7 +741,11 @@ events.on("unload", function()
     pcall(function() player.hold() end)
     player.setVisible(true)
   end
-  if transferAimNode and transferAimNode:exists() then transferAimNode:remove() end
+  for i = 1, #transferPreviewNodes do
+    local node = transferPreviewNodes[i]
+    if node and node:exists() then node:remove() end
+  end
+  transferPreviewNodes = {}
 end)
 
 mod.log("SkinDeep Lua voxel skin loaded. Press V in a world.")
