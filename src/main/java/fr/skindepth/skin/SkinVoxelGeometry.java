@@ -10,7 +10,7 @@ import java.util.List;
 public final class SkinVoxelGeometry {
     private SkinVoxelGeometry() { }
 
-    public static List<Voxel> solidVoxels(SkinModelLayout layout) {
+    public static List<Voxel> solidVoxels(SkinModelLayout layout, SkinTexture texture) {
         List<Voxel> voxels = new ArrayList<>(1900);
         for (SkinModelLayout.Part part : SkinModelLayout.Part.values()) {
             Dimensions d = dimensions(part, layout.slimArms());
@@ -44,7 +44,7 @@ public final class SkinVoxelGeometry {
                         float localX = centerX + (x - d.width / 2.0f + 0.5f) / 16.0f;
                         float localY = centerY + (d.height / 2.0f - y - 0.5f) / 16.0f;
                         float localZ = (z - d.depth / 2.0f + 0.5f) / 16.0f;
-                        voxels.add(new Voxel(part, localX, localY, localZ));
+                        int color = layout.sampleFrontColor(texture, part, x, y);\n                        voxels.add(new Voxel(part, localX, localY, localZ, color));
                     }
                 }
             }
@@ -61,6 +61,6 @@ public final class SkinVoxelGeometry {
         };
     }
 
-    public record Voxel(SkinModelLayout.Part part, float x, float y, float z) { }
+    public record Voxel(SkinModelLayout.Part part, float x, float y, float z, int argb) { }
     private record Dimensions(int width, int height, int depth) { }
 }
