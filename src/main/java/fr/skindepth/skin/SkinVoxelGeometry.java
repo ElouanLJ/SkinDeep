@@ -1,80 +1,55 @@
 package fr.skindepth.skin;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Pure geometry mapping from a skin texel on a cuboid face to player-local
- * coordinates. Kept independent of Bukkit so the model geometry is testable.
+ * Builds a genuinely volumetric voxel model. Each cuboid is filled from its
+ * interior rather than placing cubes only on the six outside skin faces.
  */
 public final class SkinVoxelGeometry {
     private SkinVoxelGeometry() { }
 
-    public static Position position(SkinModelLayout.FacePixel pixel, boolean slimArms) {
-        SkinModelLayout.FaceUv face = pixel.face();
-        Dimensions dimensions = dimensions(face.part(), slimArms);
-        float inflate = face.inflate();
-        // Minecraft inflates the whole cuboid, not just the face normal.
-        float halfWidth = dimensions.width / 2.0f + inflate;
-        float halfHeight = dimensions.height / 2.0f + inflate;
-        float halfDepth = dimensions.depth / 2.0f + inflate;
-        float x;
-        float y = halfHeight - pixel.localY() - 0.5f;
-        float z;
-        // The voxel extends half a texel beyond the expanded cuboid surface.
-        float offset = 0.5f;
+    public static List<Voxel> solidVoxels(SkinModelLayout layout) {
+        List<Voxel> voxels = new ArrayList<>(1900);
+        for (SkinModelLayout.Part part : SkinModelLayout.Part.values()) {
+            Dimensions d = dimensions(part, layout.slimArms());
+            float centerX = 0.0f;
+            float centerY;
+            switch (part) {
+                case HEAD -> centerY = 1.75f;
+                case BODY -> centerY = 1.125f;
+                case RIGHT_ARM -> {
+                    centerX = -(0.25f + d.width / 32.0f);
+                    centerY = 1.125f;
+                }
+                case LEFT_ARM -> {
+                    centerX = 0.25f + d.width / 32.0f;
+                    centerY = 1.125f;
+                }
+                case RIGHT_LEG -> {
+                    centerX = -0.125f;
+                    centerY = 0.375f;
+                }
+                case LEFT_LEG -> {
+                    centerX = 0.125f;
+                    centerY = 0.375f;
+                }
+                default -> throw new IllegalStateException("Unknown model part");
+            }
 
-        switch (face.face()) {
-            case FRONT -> {
-                x = -halfWidth + pixel.localX() + 0.5f;
-                z = halfDepth + offset;
-            }
-            case BACK -> {
-                x = halfWidth - pixel.localX() - 0.5f;
-                z = -halfDepth - offset;
-            }
-            case RIGHT -> {
-                x = halfWidth + offset;
-                z = halfDepth - pixel.localX() - 0.5f;
-            }
-            case LEFT -> {
-                x = -halfWidth - offset;
-                z = -halfDepth + pixel.localX() + 0.5f;
-            }
-            case TOP -> {
-                x = -halfWidth + pixel.localX() + 0.5f;
-                y = halfHeight + offset;
-                z = -halfDepth + pixel.localY() + 0.5f;
-            }
-            case BOTTOM -> {
-                x = -halfWidth + pixel.localX() + 0.5f;
-                y = -halfHeight - offset;
-                z = halfDepth - pixel.localY() - 0.5f;
-            }
-            default -> throw new IllegalStateException("Face inconnue : " + face.face());
-        }
-
-        float centerX = 0.0f;
-        float centerY = 0.0f;
-        switch (face.part()) {
-            case HEAD -> centerY = 1.75f;
-            case BODY -> centerY = 1.125f;
-            case RIGHT_ARM -> {
-                centerX = -(0.25f + dimensions.width / 2.0f / 16.0f);
-                centerY = 1.125f;
-            }
-            case LEFT_ARM -> {
-                centerX = 0.25f + dimensions.width / 2.0f / 16.0f;
-                centerY = 1.125f;
-            }
-            case RIGHT_LEG -> {
-                centerX = -0.125f;
-                centerY = 0.375f;
-            }
-            case LEFT_LEG -> {
-                centerX = 0.125f;
-                centerY = 0.375f;
+            for (int y = 0; y < d.height; y++) {
+                for (int z = 0; z < d.depth; z++) {
+                    for (int x = 0; x < d.width; x++) {
+                        float localX = centerX + (x - d.width / 2.0f + 0.5f) / 16.0f;
+                        float localY = centerY + (d.height / 2.0f - y - 0.5f) / 16.0f;
+                        float localZ = (z - d.depth / 2.0f + 0.5f) / 16.0f;
+                        voxels.add(new Voxel(part, localX, localY, localZ));
+                    }
+                }
             }
         }
-
-        return new Position(centerX + x / 16.0f, centerY + y / 16.0f, z / 16.0f);
+        return List.copyOf(voxels);
     }
 
     private static Dimensions dimensions(SkinModelLayout.Part part, boolean slimArms) {
@@ -86,6 +61,6 @@ public final class SkinVoxelGeometry {
         };
     }
 
-    public record Position(float x, float y, float z) { }
-    private record Dimensions(float width, float height, float depth) { }
+    public record Voxel(SkinModelLayout.Part part, float x, float y, float z) { }
+    private record Dimensions(int width, int height, int depth) { }
 }
