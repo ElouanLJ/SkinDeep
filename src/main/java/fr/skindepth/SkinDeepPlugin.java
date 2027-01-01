@@ -33,6 +33,11 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        // Upgrade the previous default cap so a fully equipped voxel model fits.
+        if (getConfig().getInt("renderer.maximum-pixels", 2400) == 2400) {
+            getConfig().set("renderer.maximum-pixels", 3600);
+            saveConfig();
+        }
         renderer = new SkinDeepRenderer(this);
         textureLoader = new SkinTextureLoader(getDataFolder().toPath().resolve("skins"));
         Bukkit.getPluginManager().registerEvents(this, this);
