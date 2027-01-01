@@ -16,6 +16,8 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
@@ -34,6 +36,11 @@ public final class SkinDeepPlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
         if (getCommand("skindeep") != null) {
             getCommand("skindeep").setExecutor(this::handleToggle);
+            getCommand("skindeep").setTabCompleter((sender, command, alias, args) -> {
+                if (args.length != 1) return List.of();
+                String typed = args[0].toLowerCase(Locale.ROOT);
+                return "toggle".startsWith(typed) ? List.of("toggle") : List.of();
+            });
         }
         getLogger().info("SkinDeep enabled. Official Mojang skin source.");
     }
