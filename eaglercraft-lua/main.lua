@@ -263,7 +263,8 @@ local function spawnNodes()
       at = {rx, ry, rz},
       scale = {sx, sx, sz},
       color = v.color,
-      alpha = v.alpha,
+      -- Keep each voxel hidden until its own bottom-to-top activation.
+      alpha = 0,
       yaw = yaw,
       pitch = pitch,
       roll = roll,
@@ -468,7 +469,9 @@ local function update(dt)
       node:set({
         x = rx, y = ry, z = rz,
         yaw = yaw, pitch = pitch, roll = roll,
-        scale = {sx, sx, sz}
+        scale = {sx, sx, sz},
+        -- form rises only after this voxel's Fabric activation time.
+        alpha = v.alpha * smooth(v.form)
       })
     end
   end
