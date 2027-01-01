@@ -1,8 +1,8 @@
 {
   "id": "skindeep",
   "name": "SkinDeep",
-  "version": "0.2.2-disguise-dissolve",
-  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4 : essaim de voxels, transfert avec aperçu, escalade prototype sur G et dissimulation bloc/eau sur B avec fusion visuelle du nuage dans une silhouette de bloc.",
+  "version": "0.2.3-surface-voxels-visible",
+  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4 : essaim de voxels, transfert avec aperçu, escalade prototype sur G et dissimulation bloc/eau sur B avec formation d'un cube constitué des pixels du nuage, maintenus visibles sur ses faces.",
   "authors": [
     "ElouanLJ"
   ],
