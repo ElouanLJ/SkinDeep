@@ -370,13 +370,34 @@ local function hideTransferPreview()
   end
 end
 
+local function transferPreviewDestination()
+  -- Prefer the exact safe landing position used by the transfer.
+  local x, y, z = transferDestination()
+  if x then return x, y, z end
+
+  -- Still show the player's ghost while aiming, even if the selected spot
+  -- is not a valid landing position yet.
+  local ox, oy, oz = camera.pos()
+  local dx, dy, dz = camera.direction()
+  local hit = physics.raycast(ox, oy, oz, dx, dy, dz, 50)
+  if not hit or hit.type ~= "block" then return nil end
+
+  local bx = hit.blockX or math.floor(hit.x)
+  local by = hit.blockY or math.floor(hit.y)
+  local bz = hit.blockZ or math.floor(hit.z)
+  if (hit.ny or 0) > 0.5 then
+    return bx + 0.5, by + 1, bz + 0.5
+  end
+  return bx + (hit.nx or 0) * 1.01 + 0.5, by + 1, bz + (hit.nz or 0) * 1.01 + 0.5
+end
+
 local function updateTransferMarker()
   if not transferAiming or not active or #voxels == 0 then
     hideTransferPreview()
     return
   end
 
-  local x, y, z = transferDestination()
+  local x, y, z = transferPreviewDestination()
   if not x then
     hideTransferPreview()
     return
@@ -400,7 +421,8 @@ local function updateTransferMarker()
         at = {rx, ry, rz},
         scale = {sx, sx, sz},
         color = v.color,
-        alpha = v.alpha * 0.38,
+        alpha = v.alpha * 0.72,
+        blend = "alpha",
         yaw = yaw,
         pitch = pitch,
         roll = roll,
@@ -413,7 +435,8 @@ local function updateTransferMarker()
         x = rx, y = ry, z = rz,
         scale = {sx, sx, sz},
         color = v.color,
-        alpha = v.alpha * 0.38,
+        alpha = v.alpha * 0.72,
+        blend = "alpha",
         yaw = yaw, pitch = pitch, roll = roll,
         visible = true
       })
