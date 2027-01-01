@@ -6,6 +6,10 @@
   "authors": [
     "ElouanLJ"
   ],
-  "entrypoint": "main.lua",
-  "permissions": []
+  "permissions": [],
+  "main": "main.lua",
+  "api": 1,
+  "minecraft": [
+    "26.4"
+  ]
 }
