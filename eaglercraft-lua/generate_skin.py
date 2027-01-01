@@ -27,12 +27,12 @@ parts = [
  ("left_pants", 0,0,-2,4,12,4, {"top":(4,48),"bottom":(8,48),"right":(0,52),"front":(4,52),"left":(8,52),"back":(12,52)}),
 ]
 vox = {}
-def add(x,y,z, rgba, layer, part):
+def add(x,y,z, rgba, layer, part, face):
     r,g,b,a = rgba
     if a == 0: return
-    key = (round(x,3), round(y,3), round(z,3), layer, part)
+    key = (round(x,3), round(y,3), round(z,3), layer, part, face)
     if key not in vox:
-        vox[key] = (x/16.0, y/16.0, z/16.0, (r<<16)|(g<<8)|b, a/255.0, layer, part)
+        vox[key] = (x/16.0, y/16.0, z/16.0, (r<<16)|(g<<8)|b, a/255.0, layer, part, face)
 
 for name,x0,y0,z0,w,h,d,uv in parts:
     layer = name in ("hat","jacket","right_sleeve","left_sleeve","right_pants","left_pants")
@@ -57,12 +57,12 @@ for name,x0,y0,z0,w,h,d,uv in parts:
                     elif face == "left": x -= 0.5
                     elif face == "top": y += 0.5
                     else: y -= 0.5
-                add(x, y, z, rgba, 1 if layer else 0, name)
+                add(x, y, z, rgba, 1 if layer else 0, name, face)
 
 rows = list(vox.values())
 out = ["local SKIN_VOXELS = {"]
-for x,y,z,color,alpha,layer,part in rows:
-    out.append(f"  {{{x:.5f},{y:.5f},{z:.5f},0x{color:06X},{alpha:.3f},{layer},\"{part}\"}},")
+for x,y,z,color,alpha,layer,part,face in rows:
+    out.append(f"  {{{x:.5f},{y:.5f},{z:.5f},0x{color:06X},{alpha:.3f},{layer},\"{part}\",\"{face}\"}},")
 out.append("}")
 template = (root / "main.lua").read_text()
 if "--__SKIN_VOXELS__" not in template:
