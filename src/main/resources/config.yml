@@ -1,5 +1,5 @@
 # Limite de cubes par joueur pour préserver les performances.
 renderer:
-  maximum-pixels: 1400
-  # Masque le joueur vanilla derrière le rendu voxel.
+  maximum-pixels: 2400
+  # Masque le joueur vanilla pour tous les joueurs, y compris le joueur transformé.
   hide-original-player: true
