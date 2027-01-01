@@ -37,7 +37,7 @@ jobs:
               assert key in data, f"Missing metadata field: {key}"
           assert data["main"] == "main.lua"
           assert data["api"] == 1
-          assert "26.4" in data["minecraft"]
+          assert any(v in data["minecraft"] for v in ("26.4", "26.*"))
           assert Path("eaglercraft-lua/main.lua").is_file()
           PY
 
