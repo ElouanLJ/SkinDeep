@@ -1,0 +1,11 @@
+{
+  "id": "skindeep",
+  "name": "SkinDeep",
+  "version": "0.1.0-prototype",
+  "description": "Prototype Lua 3D de transformation en essaim de voxels pour Eaglercraft 26.4.",
+  "authors": [
+    "ElouanLJ"
+  ],
+  "entrypoint": "main.lua",
+  "permissions": []
+}
