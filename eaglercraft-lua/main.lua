@@ -105,7 +105,7 @@ local function makeMesh(face)
     local r = FACE_ROTATION[face] or FACE_ROTATION.front
     cubeMeshes[face] = scene.mesh({{
       type = "box",
-      size = {1, 1, 0.02},
+      size = {1, 1, 1},
       rotate = r,
       color = 0xFFFFFF
     }})
