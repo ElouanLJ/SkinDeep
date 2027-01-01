@@ -10,6 +10,10 @@ local velX, velY, velZ = 0, 0, 0
 local bodyYaw = 0
 local bodySin, bodyCos = 0, 1
 local gaitPhase = 0
+local transferAiming = false
+local transfer = nil
+local transferAimNode = nil
+local transferAimMesh = nil
 local BODY_SCALE = 0.90
 
 --__SKIN_VOXELS__
@@ -294,6 +298,106 @@ local function beginMorphIn()
   player.setVisible(false)
 end
 
+
+local function soloWorldReady()
+  if not game.inWorld() or not player.exists() then
+    chat.print("[SkinDeep] Entre dans un monde avant d'utiliser cette capacité.")
+    return false
+  end
+  if not game.isSingleplayer() then
+    chat.print("[SkinDeep] Cette version est réservée aux mondes solo.")
+    return false
+  end
+  if not world.canEdit() then
+    chat.print("[SkinDeep] Autorise la permission « monde » pour SkinDeep dans Zeus.")
+    return false
+  end
+  return true
+end
+
+local function transferDestination()
+  local ox, oy, oz = camera.pos()
+  local dx, dy, dz = camera.direction()
+  local hit = physics.raycast(ox, oy, oz, dx, dy, dz, 50)
+  if not hit or hit.type ~= "block" then return nil end
+
+  local fx, fy, fz
+  if (hit.ny or 0) > 0.5 then
+    fx, fy, fz = hit.x, hit.y, hit.z
+  else
+    local sx = hit.x + (hit.nx or 0) * 0.31
+    local sy = hit.y + 1.81
+    local sz = hit.z + (hit.nz or 0) * 0.31
+    local floorHit = physics.raycast(sx, sy, sz, 0, -1, 0, 6)
+    if not floorHit or floorHit.type ~= "block" then return nil end
+    fx, fy, fz = floorHit.x, floorHit.y, floorHit.z
+  end
+
+  local function valid(x, y, z)
+    local ex, ey, ez = player.eyePos()
+    local distance = math.sqrt((x-ex)^2 + (y-ey)^2 + (z-ez)^2)
+    return distance <= 51 and physics.free(x, y, z, 0.6, 1.8)
+  end
+
+  if valid(fx, fy, fz) then return fx, fy, fz end
+  local cx, cz = math.floor(fx) + 0.5, math.floor(fz) + 0.5
+  if valid(cx, fy, cz) then return cx, fy, cz end
+  return nil
+end
+
+local function updateTransferMarker()
+  if not transferAiming then
+    if transferAimNode and transferAimNode:exists() then transferAimNode:show(false) end
+    return
+  end
+  local x, y, z = transferDestination()
+  if not x then
+    if transferAimNode and transferAimNode:exists() then transferAimNode:show(false) end
+    return
+  end
+  if not transferAimMesh then
+    transferAimMesh = scene.mesh({{type = "sphere", radius = 0.16, color = 0x8B7CFF, glow = 0.7}})
+  end
+  if not transferAimNode or not transferAimNode:exists() then
+    transferAimNode = scene.add({mesh = transferAimMesh, at = {x, y + 0.15, z}, bright = true, shadow = 0})
+  else
+    transferAimNode:set({x = x, y = y + 0.15, z = z, visible = true})
+  end
+end
+
+local function requestTransfer()
+  if not soloWorldReady() then return end
+  if not active or phase ~= "SWARM" then
+    chat.print("[SkinDeep] Active d'abord la forme en essaim avec V.")
+    return
+  end
+  if not transferAiming then
+    transferAiming = true
+    chat.print("[SkinDeep] Vise un bloc à 50 blocs maximum, puis appuie de nouveau sur J.")
+    updateTransferMarker()
+    return
+  end
+
+  local tx, ty, tz = transferDestination()
+  transferAiming = false
+  updateTransferMarker()
+  if not tx then
+    chat.print("[SkinDeep] Aucun emplacement libre valide dans cette direction.")
+    return
+  end
+
+  local px, py, pz = player.pos()
+  transfer = {x = tx, y = ty, z = tz, duration = 1.15}
+  for i = 1, #voxels do
+    local v = voxels[i]
+    v.fromX, v.fromY, v.fromZ = v.px, v.py, v.pz
+  end
+  player.hold(px, py, pz)
+  phase = "TRANSFER"
+  phaseTime = 0
+  chat.print("[SkinDeep] Transfert des voxels en cours.")
+end
+
 local function requestToggle()
   if not game.inWorld() or not player.exists() then
     chat.print("[SkinDeep] Entre dans un monde avant d'utiliser V.")
@@ -306,6 +410,8 @@ local function requestToggle()
   if not active then
     beginMorphIn()
     chat.print("[SkinDeep] Transformation en cours.")
+  elseif phase == "TRANSFER" then
+    chat.print("[SkinDeep] Attends la fin du transfert.")
   elseif phase == "MORPH_OUT" then
     phase = "SWARM"
     phaseTime = 0
@@ -445,9 +551,23 @@ local function update(dt)
   clock = clock + dt
   phaseTime = phaseTime + dt
 
+  updateTransferMarker()
   for i = 1, math.min(#nodes, #voxels) do
     local v = voxels[i]
-    if phase == "SWARM" then
+    if phase == "TRANSFER" and transfer then
+      local lx, ly, lz, limbAngle = animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
+      v.limbAngle = limbAngle
+      local tx, ty, tz = worldPoint(lx, ly, lz, transfer.x, transfer.y, transfer.z, sy, cy)
+      local progress = smooth(clamp((phaseTime - v.r0 * 0.16) / 0.92, 0, 1))
+      local arc = math.sin(progress * math.pi) * (0.28 + 0.32 * v.r1)
+      v.px = v.fromX + (tx - v.fromX) * progress
+      v.py = v.fromY + (ty - v.fromY) * progress + arc
+      v.pz = v.fromZ + (tz - v.fromZ) * progress
+      v.pin = 0
+      v.form = 1
+      v.cohesion = 0
+      updateSpin(v, dt)
+    elseif phase == "SWARM" then
       local lx, ly, lz, limbAngle = animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
       v.limbAngle = limbAngle
       local tx, ty, tz = worldPoint(lx, ly, lz, px, py, pz, sy, cy)
@@ -482,7 +602,16 @@ local function update(dt)
   end
   lastX, lastY, lastZ = px, py, pz
 
-  if phase == "MORPH_IN" and phaseTime >= 0.9 then
+  if phase == "TRANSFER" and transfer and phaseTime >= 1.15 then
+    local tx, ty, tz = transfer.x, transfer.y, transfer.z
+    player.teleport(tx, ty, tz)
+    player.hold()
+    lastX, lastY, lastZ = tx, ty, tz
+    transfer = nil
+    phase = "SWARM"
+    phaseTime = 0
+    chat.print("[SkinDeep] Transfert terminé.")
+  elseif phase == "MORPH_IN" and phaseTime >= 0.9 then
     phase = "SWARM"
     phaseTime = 0
   elseif phase == "MORPH_OUT" and phaseTime >= 1.0 then
@@ -493,6 +622,14 @@ local function update(dt)
     player.setVisible(true)
   end
 end
+
+keys.bind({
+  id = "skindeep.transfer",
+  label = "SkinDeep : transfert",
+  default = "j",
+  description = "Vise une destination puis transfère l'essaim (solo)",
+  onPress = requestTransfer
+})
 
 keys.bind({
   id = "skindeep.toggle",
@@ -512,16 +649,25 @@ end)
 
 events.on("world_leave", function()
   clearNodes()
+  pcall(function() player.hold() end)
   active = false
   phase = "HUMAN"
   phaseTime = 0
+  transferAiming = false
+  transfer = nil
+  if transferAimNode and transferAimNode:exists() then transferAimNode:remove() end
+  transferAimNode = nil
   lastX, lastY, lastZ = nil, nil, nil
   gaitPhase = 0
 end)
 
 events.on("unload", function()
   clearNodes()
-  if player.exists() then player.setVisible(true) end
+  if player.exists() then
+    pcall(function() player.hold() end)
+    player.setVisible(true)
+  end
+  if transferAimNode and transferAimNode:exists() then transferAimNode:remove() end
 end)
 
 mod.log("SkinDeep Lua voxel skin loaded. Press V in a world.")
