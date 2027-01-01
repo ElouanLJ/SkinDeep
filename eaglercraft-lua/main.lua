@@ -149,8 +149,7 @@ local function spawnNodes()
   bodyYaw = facingYaw()
   bodySin, bodyCos = math.sin(bodyYaw), math.cos(bodyYaw)
   for i = 1, #voxels do
-    updateBodyYaw(dt)
-  local sy, cy = bodySin, bodyCos
+    local sy, cy = bodySin, bodyCos
     local v = voxels[i]
     local lx, ly, lz = animatedLocal(v, 0, 0, false, 0)
     local wx, wy, wz = worldPoint(lx, ly, lz, px, py, pz, sy, cy)
@@ -288,6 +287,7 @@ local function update(dt)
   if not active or not player.exists() then return end
   dt = clamp(dt or 0.05, 0, 0.1)
   if dt <= 0 then return end
+  updateBodyYaw(dt)
   local px, py, pz = player.pos()
   local sy, cy = bodySin, bodyCos
   local moveX, moveY, moveZ = 0, 0, 0
