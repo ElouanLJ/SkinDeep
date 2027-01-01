@@ -32,7 +32,7 @@ def add(x,y,z, rgba, layer, part, face):
     if a == 0: return
     key = (round(x,3), round(y,3), round(z,3), layer, part, face)
     if key not in vox:
-        vox[key] = (x*0.90/16.0, y*0.90/16.0, z*0.90/16.0, (r<<16)|(g<<8)|b, a/255.0, layer, part, face)
+        vox[key] = (x*0.82/16.0, y*0.82/16.0, z*0.82/16.0, (r<<16)|(g<<8)|b, a/255.0, layer, part, face)
 
 for name,x0,y0,z0,w,h,d,uv in parts:
     layer = name in ("hat","jacket","right_sleeve","left_sleeve","right_pants","left_pants")
