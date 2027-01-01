@@ -10,7 +10,7 @@ local velX, velY, velZ = 0, 0, 0
 local bodyYaw = 0
 local bodySin, bodyCos = 0, 1
 local gaitPhase = 0
-local BODY_SCALE = 0.90
+local BODY_SCALE = 0.82
 
 --__SKIN_VOXELS__
 
@@ -95,7 +95,7 @@ local function buildBody()
     v.face = data[8] or "front"
     local basis = FACE_BASIS[v.face] or FACE_BASIS.front
     v.ux, v.uy, v.uz = basis[1], basis[2], basis[3]
-    v.vx, v.vy, v.vz = basis[4], basis[5], basis[6]
+    v.bvx, v.bvy, v.bvz = basis[4], basis[5], basis[6]
     v.nx, v.ny, v.nz = basis[7], basis[8], basis[9]
     v.size = BODY_SCALE / 16
   end
@@ -141,9 +141,18 @@ local function rotateAround(x, y, z, ax, ay, az, angle)
     z * c + cz * sn + az * dot * k
 end
 
+local function updateSpin(v, dt)
+  local detach = math.min(1, (1 - (v.cohesion or 0)) * 1.5)
+  v.spin = (v.spin or 0) + (v.spinRate or 0) * dt * detach
+  local quarter = math.pi * 0.5
+  local target = math.floor(v.spin / quarter + 0.5) * quarter
+  local align = 1 - math.exp(-dt * 6 * (1 - detach))
+  v.spin = v.spin + (target - v.spin) * align
+end
+
 local function voxelAxes(v, limbAngle, sy, cy)
   local ux, uy, uz = worldVector(v.ux, v.uy, v.uz, limbAngle, sy, cy)
-  local vx, vy, vz = worldVector(v.vx, v.vy, v.vz, limbAngle, sy, cy)
+  local vx, vy, vz = worldVector(v.bvx, v.bvy, v.bvz, limbAngle, sy, cy)
   local nx, ny, nz = worldVector(v.nx, v.ny, v.nz, limbAngle, sy, cy)
   -- Fabric rotates the three BodyFrame axes around each voxel's own world-space axis.
   local spinAngle = v.spin * (1 - (v.pin or 0))
@@ -205,7 +214,7 @@ local function animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
     if airborne then angle = angle - 0.48 end
     angle = angle + crouch * 0.18
   elseif part == "left_arm" or part == "left_sleeve" then
-    pY = 1.5
+    pY = 1.5 * BODY_SCALE
     angle = -stride * 0.62 * walkAmount
     if airborne then angle = angle - 0.48 end
     angle = angle + crouch * 0.18
@@ -215,7 +224,7 @@ local function animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
     if airborne then angle = 0.28 end
     angle = angle + crouch * 0.32
   elseif part == "left_leg" or part == "left_pants" then
-    pY = 0.75
+    pY = 0.75 * BODY_SCALE
     angle = stride * 0.78 * walkAmount
     if airborne then angle = -0.28 end
     angle = angle + crouch * 0.32
