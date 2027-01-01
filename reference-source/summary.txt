@@ -1,0 +1,16 @@
+Summary for /tmp/skindeep-original.jar
+Decompiled with CFR 0.152
+
+
+fr.skindeep.client.dev.SqueezeSteps
+----------------------------
+
+steps(net.minecraft.class_310 )
+  Exception : java.lang.UnsupportedOperationException
+
+
+fr.skindeep.client.power.MobActionInput
+----------------------------
+
+tryUse(net.minecraft.class_746 )
+  Unable to fully structure code
