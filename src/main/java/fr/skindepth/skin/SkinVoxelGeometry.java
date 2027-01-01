@@ -44,7 +44,8 @@ public final class SkinVoxelGeometry {
                         float localX = centerX + (x - d.width / 2.0f + 0.5f) / 16.0f;
                         float localY = centerY + (d.height / 2.0f - y - 0.5f) / 16.0f;
                         float localZ = (z - d.depth / 2.0f + 0.5f) / 16.0f;
-                        int color = layout.sampleFrontColor(texture, part, x, y);\n                        voxels.add(new Voxel(part, localX, localY, localZ, color));
+                        int color = layout.sampleFrontColor(texture, part, x, y);
+                        voxels.add(new Voxel(part, localX, localY, localZ, color));
                     }
                 }
             }
