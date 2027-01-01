@@ -8,6 +8,8 @@ local cubeMesh = nil
 local lastX, lastY, lastZ = nil, nil, nil
 local velX, velY, velZ = 0, 0, 0
 
+--__SKIN_VOXELS__
+
 local function clamp(v, lo, hi)
   return math.max(lo, math.min(hi, v))
 end
@@ -64,34 +66,13 @@ end
 
 local function buildBody()
   voxels = {}
-  local seed = 0
-  local function box(x0, y0, z0, w, h, d, palette)
-    for y = 0, h - 1 do
-      for x = 0, w - 1 do
-        for z = 0, d - 1 do
-          seed = seed + 1
-          local edge = x == 0 or x == w - 1 or y == 0 or y == h - 1 or z == 0 or z == d - 1
-          if edge or ((x * 7 + y * 11 + z * 13) % 4 == 0) then
-            local color = palette[(seed % #palette) + 1]
-            addVoxel(x0 + (x - (w - 1) / 2) * 0.0625,
-              y0 + y * 0.0625, z0 + (z - (d - 1) / 2) * 0.0625, color, seed - 1)
-          end
-        end
-      end
-    end
+  for i, data in ipairs(SKIN_VOXELS) do
+    addVoxel(data[1], data[2], data[3], data[4], i)
+    local v = voxels[#voxels]
+    v.alpha = data[5]
+    v.layer = data[6]
+    v.size = data[6] == 1 and 0.057 or 0.061
   end
-  local skin = {0xE7B98F, 0xDDA77D, 0xF0C9A2, 0xC98F68}
-  local shirt = {0x4B78C2, 0x3D68B0, 0x5D8BD0, 0x355B9B}
-  local pants = {0x34445F, 0x405572, 0x29384F}
-  local shoes = {0x292929, 0x414141}
-  box(0, 1.50, 0, 8, 8, 8, skin)
-  box(0, 0.75, 0, 8, 12, 4, shirt)
-  box(-0.375, 0.76, 0, 4, 12, 4, skin)
-  box(0.375, 0.76, 0, 4, 12, 4, skin)
-  box(-0.125, 0.00, 0, 4, 12, 4, pants)
-  box(0.125, 0.00, 0, 4, 12, 4, pants)
-  box(-0.125, -0.02, 0, 4, 2, 5, shoes)
-  box(0.125, -0.02, 0, 4, 2, 5, shoes)
 end
 
 local function clearNodes()
@@ -127,6 +108,7 @@ local function spawnNodes()
       at = {wx, wy, wz},
       scale = v.size,
       color = v.color,
+      alpha = v.alpha,
       bright = false,
       shadow = 0
     })
@@ -138,7 +120,7 @@ local function beginMorphIn()
   phase = "MORPH_IN"
   phaseTime = 0
   buildBody()
-  if scene.count() + #voxels > 8192 then
+  if #voxels > 8192 then
     active = false
     phase = "HUMAN"
     chat.print("[SkinDeep] Pas assez de place pour afficher le corps complet. Désactive quelques mods 3D.")
@@ -332,4 +314,4 @@ events.on("unload", function()
   if player.exists() then player.setVisible(true) end
 end)
 
-mod.log("SkinDeep Lua port prototype loaded: full 1,366-voxel body. Press V in a world.")
+mod.log("SkinDeep Lua voxel skin loaded. Press V in a world.")
