@@ -93,7 +93,7 @@ local function makeMesh()
 end
 
 local function worldPoint(x, y, z, px, py, pz, sy, cy)
-  return px + x * cy - z * sy, py + y, pz + x * sy + z * cy
+  return px + x * cy + z * sy, py + y, pz - x * sy + z * cy
 end
 
 local function facingYaw()
