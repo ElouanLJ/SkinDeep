@@ -16,6 +16,28 @@ local transferAimNode = nil
 local transferAimMesh = nil
 local BODY_SCALE = 0.90
 
+-- Replace chat spam with one temporary action-bar style status message.
+local statusText = nil
+local statusUntil = 0
+
+local function showStatus(message, duration)
+  statusText = tostring(message)
+  statusUntil = timer.time() + (duration or 2.6)
+end
+
+hud.add("skindeep_actionbar", function(ctx)
+  if not statusText or timer.time() > statusUntil or not game.inWorld() then
+    return
+  end
+  local width = ctx:textWidth(statusText) + 16
+  local height = ctx:fontHeight() + 8
+  local x = (ctx.width - width) / 2
+  local y = ctx.height - 62
+  ctx:rect(x, y, width, height, "#B0101020")
+  ctx:outline(x, y, width, height, "#B08B7CFF")
+  ctx:centeredText(statusText, ctx.width / 2, y + 4, "white")
+end)
+
 --__SKIN_VOXELS__
 
 local function clamp(v, lo, hi)
@@ -291,7 +313,7 @@ local function beginMorphIn()
   if #voxels > 8192 then
     active = false
     phase = "HUMAN"
-    chat.print("[SkinDeep] Pas assez de place pour afficher le corps complet. Désactive quelques mods 3D.")
+    showStatus("[SkinDeep] Pas assez de place pour afficher le corps complet. Désactive quelques mods 3D.")
     return
   end
   spawnNodes()
@@ -301,11 +323,11 @@ end
 
 local function transferWorldReady()
   if not game.inWorld() or not player.exists() then
-    chat.print("[SkinDeep] Entre dans un monde avant d'utiliser cette capacité.")
+    showStatus("[SkinDeep] Entre dans un monde avant d'utiliser cette capacité.")
     return false
   end
   if not game.supports("automation") then
-    chat.print("[SkinDeep] Cette version de Zeus ne prend pas en charge l'automatisation nécessaire au transfert.")
+    showStatus("[SkinDeep] Cette version de Zeus ne prend pas en charge l'automatisation nécessaire au transfert.")
     return false
   end
   return true
@@ -364,12 +386,12 @@ end
 local function requestTransfer()
   if not transferWorldReady() then return end
   if not active or phase ~= "SWARM" then
-    chat.print("[SkinDeep] Active d'abord la forme en essaim avec V.")
+    showStatus("[SkinDeep] Active d'abord la forme en essaim avec V.")
     return
   end
   if not transferAiming then
     transferAiming = true
-    chat.print("[SkinDeep] Vise un bloc à 50 blocs maximum, puis appuie de nouveau sur J.")
+    showStatus("[SkinDeep] Vise un bloc à 50 blocs maximum, puis appuie de nouveau sur J.")
     updateTransferMarker()
     return
   end
@@ -378,7 +400,7 @@ local function requestTransfer()
   transferAiming = false
   updateTransferMarker()
   if not tx then
-    chat.print("[SkinDeep] Aucun emplacement libre valide dans cette direction.")
+    showStatus("[SkinDeep] Aucun emplacement libre valide dans cette direction.")
     return
   end
 
@@ -390,31 +412,31 @@ local function requestTransfer()
   end
   phase = "TRANSFER"
   phaseTime = 0
-  chat.print("[SkinDeep] Transfert des voxels en cours.")
+  showStatus("[SkinDeep] Transfert des voxels en cours.")
 end
 
 local function requestToggle()
   if not game.inWorld() or not player.exists() then
-    chat.print("[SkinDeep] Entre dans un monde avant d'utiliser V.")
+    showStatus("[SkinDeep] Entre dans un monde avant d'utiliser V.")
     return
   end
   if not game.supports("scene") or not scene.available() then
-    chat.print("[SkinDeep] Le rendu 3D Zeus n'est pas disponible.")
+    showStatus("[SkinDeep] Le rendu 3D Zeus n'est pas disponible.")
     return
   end
   if not active then
     beginMorphIn()
-    chat.print("[SkinDeep] Transformation en cours.")
+    showStatus("[SkinDeep] Transformation en cours.")
   elseif phase == "TRANSFER" then
-    chat.print("[SkinDeep] Attends la fin du transfert.")
+    showStatus("[SkinDeep] Attends la fin du transfert.")
   elseif phase == "MORPH_OUT" then
     phase = "SWARM"
     phaseTime = 0
-    chat.print("[SkinDeep] Transformation maintenue.")
+    showStatus("[SkinDeep] Transformation maintenue.")
   else
     phase = "MORPH_OUT"
     phaseTime = 0
-    chat.print("[SkinDeep] Retour à la forme humaine.")
+    showStatus("[SkinDeep] Retour à la forme humaine.")
   end
 end
 
@@ -609,9 +631,9 @@ local function update(dt)
     phaseTime = 0
     if ok then
       lastX, lastY, lastZ = player.pos()
-      chat.print("[SkinDeep] Demande de transfert envoyée. Le serveur peut encore corriger ta position.")
+      showStatus("[SkinDeep] Demande de transfert envoyée. Le serveur peut encore corriger ta position.")
     else
-      chat.print("[SkinDeep] Le transfert a été refusé par Zeus : " .. tostring(err))
+      showStatus("[SkinDeep] Le transfert a été refusé par Zeus : " .. tostring(err))
     end
   elseif phase == "MORPH_IN" and phaseTime >= 0.9 then
     phase = "SWARM"
