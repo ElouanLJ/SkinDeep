@@ -299,13 +299,9 @@ local function beginMorphIn()
 end
 
 
-local function soloWorldReady()
+local function transferWorldReady()
   if not game.inWorld() or not player.exists() then
     chat.print("[SkinDeep] Entre dans un monde avant d'utiliser cette capacité.")
-    return false
-  end
-  if not game.isSingleplayer() then
-    chat.print("[SkinDeep] Cette version est réservée aux mondes solo.")
     return false
   end
   if not world.canEdit() then
@@ -366,7 +362,7 @@ local function updateTransferMarker()
 end
 
 local function requestTransfer()
-  if not soloWorldReady() then return end
+  if not transferWorldReady() then return end
   if not active or phase ~= "SWARM" then
     chat.print("[SkinDeep] Active d'abord la forme en essaim avec V.")
     return
