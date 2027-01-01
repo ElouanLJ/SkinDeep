@@ -73,6 +73,7 @@ local function buildBody()
     local v = voxels[#voxels]
     v.alpha = data[5]
     v.layer = data[6]
+    v.part = data[7] or "torso"
     v.size = data[6] == 1 and 0.057 or 0.061
   end
 end
@@ -95,16 +96,64 @@ local function worldPoint(x, y, z, px, py, pz, sy, cy)
   return px + x * cy - z * sy, py + y, pz + x * sy + z * cy
 end
 
+local function facingYaw()
+  local facing = player.facing()
+  if facing == "north" then return math.pi end
+  if facing == "west" then return math.pi * 0.5 end
+  if facing == "east" then return -math.pi * 0.5 end
+  return 0
+end
+
+local function updateBodyYaw(dt)
+  local target = facingYaw()
+  local delta = (target - bodyYaw + math.pi) % (math.pi * 2) - math.pi
+  bodyYaw = bodyYaw + delta * (1 - math.exp(-dt * 18))
+  bodySin, bodyCos = math.sin(bodyYaw), math.cos(bodyYaw)
+end
+
+local function animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
+  local x, y, z = v.x, v.y + bodyBob, v.z
+  local angle = 0
+  local pX, pY = 0, 0
+  local part = v.part
+  if part == "right_arm" or part == "right_sleeve" then
+    pX, pY = -0.21875, 0.75
+    angle = math.sin(walkPhase) * 0.72 * walkAmount
+    if airborne then angle = angle - 0.48 end
+  elseif part == "left_arm" or part == "left_sleeve" then
+    pX, pY = 0.21875, 0.75
+    angle = -math.sin(walkPhase) * 0.72 * walkAmount
+    if airborne then angle = angle - 0.48 end
+  elseif part == "right_leg" or part == "right_pants" then
+    pX, pY = -0.125, 0.375
+    angle = -math.sin(walkPhase) * 0.82 * walkAmount
+    if airborne then angle = 0.28 end
+  elseif part == "left_leg" or part == "left_pants" then
+    pX, pY = 0.125, 0.375
+    angle = math.sin(walkPhase) * 0.82 * walkAmount
+    if airborne then angle = -0.28 end
+  end
+  if angle ~= 0 then
+    local dy, dz = y - pY, z
+    local c, sn = math.cos(angle), math.sin(angle)
+    y = pY + dy * c - dz * sn
+    z = dy * sn + dz * c
+  end
+  return x, y, z
+end
+
 local function spawnNodes()
   clearNodes()
   makeMesh()
   local px, py, pz = player.pos()
-  local yaw = math.rad(player.yaw())
-  bodySin, bodyCos = math.sin(yaw), math.cos(yaw)
+  bodyYaw = facingYaw()
+  bodySin, bodyCos = math.sin(bodyYaw), math.cos(bodyYaw)
   for i = 1, #voxels do
-    local sy, cy = bodySin, bodyCos
+    updateBodyYaw(dt)
+  local sy, cy = bodySin, bodyCos
     local v = voxels[i]
-    local wx, wy, wz = worldPoint(v.x, v.y, v.z, px, py, pz, sy, cy)
+    local lx, ly, lz = animatedLocal(v, 0, 0, false, 0)
+    local wx, wy, wz = worldPoint(lx, ly, lz, px, py, pz, sy, cy)
     v.px, v.py, v.pz = wx, wy, wz
     nodes[i] = scene.add({
       mesh = cubeMesh,
@@ -166,8 +215,9 @@ local function launch(v, time)
   v.holdUntil = time + 0.08 + 0.3 * v.r3
 end
 
-local function updateVoxel(v, index, dt, time, moveX, moveY, moveZ, wake, airborne, morphOut, px, py, pz, sy, cy)
-  local tx, ty, tz = worldPoint(v.x, v.y, v.z, px, py, pz, sy, cy)
+local function updateVoxel(v, index, dt, time, moveX, moveY, moveZ, wake, airborne, morphOut, px, py, pz, sy, cy, walkPhase, walkAmount, bodyBob)
+  local lx, ly, lz = animatedLocal(v, walkPhase, walkAmount, airborne, bodyBob)
+  local tx, ty, tz = worldPoint(lx, ly, lz, px, py, pz, sy, cy)
 
   if not morphOut and v.activation >= 0 then
     if phaseTime < v.activation then
@@ -262,12 +312,16 @@ local function update(dt)
   local horizontalSpeed = math.sqrt(velX * velX + velZ * velZ)
   local wake = clamp((horizontalSpeed - 2.5) / 5.5, 0, 1)
   local airborne = not player.isOnGround()
+  local walkAmount = clamp(horizontalSpeed / 4.2, 0, 1)
+  local walkPhase = clock * (5.5 + horizontalSpeed * 1.8)
+  local bodyBob = math.abs(math.sin(walkPhase)) * 0.025 * walkAmount + math.sin(clock * 2.2) * 0.006 * (1 - walkAmount)
+  if player.isSneaking() then bodyBob = bodyBob - 0.08 end
   clock = clock + dt
   phaseTime = phaseTime + dt
 
   for i = 1, math.min(#nodes, #voxels) do
     local v = voxels[i]
-    updateVoxel(v, i, dt, clock, moveX, moveY, moveZ, wake, airborne, phase == "MORPH_OUT", px, py, pz, sy, cy)
+    updateVoxel(v, i, dt, clock, moveX, moveY, moveZ, wake, airborne, phase == "MORPH_OUT", px, py, pz, sy, cy, walkPhase, walkAmount, bodyBob)
     local node = nodes[i]
     if node and node:exists() then
       node:set({x = v.px, y = v.py, z = v.pz, scale = v.size})
