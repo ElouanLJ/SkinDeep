@@ -73,7 +73,7 @@ public final class SkinDeepRenderer {
                 spinAxis.normalize();
                 float spinRate = 7.0f + noise(pixelSeed + 0xA0761D6478BD642FL) * 11.0f;
                 float spinPhase = noise(pixelSeed + 0xE7037ED1A0B428DBL) * 6.2831855f;
-                display.setTransformation(pixelTransform(0.0f, voxelScale, new Quaternionf()));
+                display.setTransformation(pixelTransform(0.0f, voxelScale, new Quaternionf(), 0.0f));
                 display.setInterpolationDuration(0);
                 display.setTeleportDuration(0);
                 display.setBrightness(new Display.Brightness(15, 15));
@@ -266,14 +266,14 @@ public final class SkinDeepRenderer {
             if (entity instanceof BlockDisplay display && display.isValid()) {
                 float progress = Math.max(0.0f, Math.min(1.0f,
                         (model.activationTicks - pixelDisplay.activationDelay()) / 10.0f));
-                if (activating || progress < 1.0f) {
-                    float spinAngle = (model.animationClock * pixelDisplay.spinRate()
-                            + pixelDisplay.spinPhase()) * (1.0f - progress);
-                    Quaternionf spin = new Quaternionf().rotationAxis(
-                            spinAngle, pixelDisplay.spinAxis());
-                    display.setTransformation(pixelTransform(
-                            progress, pixelDisplay.voxelScale(), spin, model.compactBlend));
-                }
+                float spinAngle = (activating || progress < 1.0f)
+                        ? (model.animationClock * pixelDisplay.spinRate()
+                            + pixelDisplay.spinPhase()) * (1.0f - progress) : 0.0f;
+                Quaternionf spin = new Quaternionf().rotationAxis(
+                        spinAngle, pixelDisplay.spinAxis());
+                // Also refresh the per-axis voxel scale while the crouch cube blends in/out.
+                display.setTransformation(pixelTransform(
+                        progress, pixelDisplay.voxelScale(), spin, model.compactBlend));
 
                 Vector3f animatedPosition = applyPose(
                         pixelDisplay.localPosition(), pixelDisplay.part(), pose);
