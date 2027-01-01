@@ -643,8 +643,8 @@ local function buildDisguiseTargets(cellX, cellY, cellZ, blockId, water)
       for x = 0, 47 do
         local wave = 0.006 * math.sin(x * 0.55) * math.cos(z * 0.43)
         targets[#targets+1] = {
-          x=cellX-1.0+(x+0.5)/16, y=cellY+0.035+wave,
-          z=cellZ-1.0+(z+0.5)/16,
+          x=cellX+(x+0.5)/48, y=cellY+0.035+wave,
+          z=cellZ+(z+0.5)/48,
           color=shadeColor(waterColor,0.88+0.12*math.sin((x+z)*0.18))
         }
       end
@@ -697,6 +697,12 @@ local function buildDisguiseTargets(cellX, cellY, cellZ, blockId, water)
     appendDisguiseFace(targets,0,0,0,1,1,1,"south",color)
     appendDisguiseFace(targets,0,0,0,1,1,1,"down",color)
     appendDisguiseFace(targets,0,0,0,1,1,1,"up",color)
+  end
+  -- blockInfo outlines are block-local coordinates; scene nodes need world coordinates.
+  for _, target in ipairs(targets) do
+    target.x = target.x + cellX
+    target.y = target.y + cellY
+    target.z = target.z + cellZ
   end
   return targets
 end
