@@ -44,12 +44,14 @@ for name,x0,y0,z0,w,h,d,uv in parts:
             for uu in range(fw):
                 rgba = im.getpixel((u0+uu,v0+vv))
                 if rgba[3] == 0: continue
-                if face == "front": x,y,z = x0+uu, y0+h-1-vv, z0+d-1
-                elif face == "back": x,y,z = x0+w-1-uu, y0+h-1-vv, z0
-                elif face == "right": x,y,z = x0+w-1, y0+h-1-vv, z0+d-1-uu
-                elif face == "left": x,y,z = x0, y0+h-1-vv, z0+uu
-                elif face == "top": x,y,z = x0+uu, y0+h-1, z0+d-1-vv
-                else: x,y,z = x0+uu, y0, z0+vv
+                # Each texel is placed at the center of its actual model-space face pixel.
+                # This matches BodyFrame's per-quad UV interpolation in the Fabric renderer.
+                if face == "front": x,y,z = x0+uu+0.5, y0+h-vv-0.5, z0+d
+                elif face == "back": x,y,z = x0+w-uu-0.5, y0+h-vv-0.5, z0
+                elif face == "right": x,y,z = x0+w, y0+h-vv-0.5, z0+d-uu-0.5
+                elif face == "left": x,y,z = x0, y0+h-vv-0.5, z0+uu+0.5
+                elif face == "top": x,y,z = x0+uu+0.5, y0+h, z0+d-vv-0.5
+                else: x,y,z = x0+uu+0.5, y0, z0+vv+0.5
                 if layer:
                     if face == "front": z += 0.5
                     elif face == "back": z -= 0.5
