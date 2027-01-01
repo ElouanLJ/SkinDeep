@@ -77,10 +77,9 @@ local function buildBody()
     v.layer = data[6]
     v.part = data[7] or "torso"
     v.face = data[8] or "front"
-    -- Fabric SwarmRenderer.layoutVoxel: idleSize = 0.78 * (0.85 + 0.3 * r0).
-    -- Each skin pixel is therefore a slightly different, smaller voxel,
-    -- leaving the characteristic irregular gaps instead of a solid block grid.
-    v.size = (0.78 * (0.85 + 0.3 * v.r0)) / 16
+    -- Keep adjacent skin texels edge-to-edge: one full pixel per tile.
+    -- The thin depth is defined by the face mesh, not by shrinking its width.
+    v.size = 1 / 16
   end
 end
 
