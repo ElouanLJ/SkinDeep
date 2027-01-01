@@ -1,14 +1,15 @@
 {
   "id": "skindeep",
   "name": "SkinDeep",
-  "version": "0.2.4-face-inset",
-  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4 : essaim de voxels, transfert avec aperçu, escalade prototype sur G et dissimulation bloc/eau sur B, avec voxels ajustés à l'intérieur des faces du bloc.",
+  "version": "0.2.5-live-texture",
+  "description": "Portage Lua de SkinDeep pour Eaglercraft 26.4 : essaim de voxels, transfert avec aperçu, escalade prototype et dissimulation bloc/eau, avec capture des couleurs du bloc rendu par le jeu.",
   "authors": [
     "ElouanLJ"
   ],
   "permissions": [
     "world",
-    "automation"
+    "automation",
+    "gl"
   ],
   "main": "main.lua",
   "api": 1,
