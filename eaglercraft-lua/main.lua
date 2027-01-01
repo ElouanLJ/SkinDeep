@@ -14,6 +14,8 @@ local transferAiming = false
 local transfer = nil
 local transferPreviewNodes = {}
 local transferPreviewStride = 1
+local climbEnabled = false
+local climbNoticeCooldown = 0
 local BODY_SCALE = 0.90
 
 -- Replace chat spam with one temporary action-bar style status message.
@@ -481,6 +483,64 @@ local function requestTransfer()
   showStatus("[SkinDeep] Transfert des voxels en cours.")
 end
 
+local function toggleClimb()
+  if not active or phase ~= "SWARM" then
+    showStatus("[SkinDeep] Active d'abord la forme en essaim avec V pour grimper.")
+    return
+  end
+  if not game.supports("automation") then
+    showStatus("[SkinDeep] L'escalade nécessite la permission automation.")
+    return
+  end
+  climbEnabled = not climbEnabled
+  if climbEnabled then
+    showStatus("[SkinDeep] Escalade activée : approche-toi d'un mur, Espace pour monter, accroupi pour descendre.")
+  else
+    showStatus("[SkinDeep] Escalade désactivée.")
+  end
+end
+
+local function updateClimb()
+  if not climbEnabled then return end
+  if not active or phase ~= "SWARM" or not player.exists() then
+    climbEnabled = false
+    return
+  end
+
+  local px, py, pz = player.pos()
+  local yaw = math.rad(player.yaw())
+  local fx, fz = -math.sin(yaw), math.cos(yaw)
+  local hit = physics.raycast(px, py + 0.9, pz, fx, 0, fz, 0.85)
+  if not hit or hit.type ~= "block" then
+    local now = timer.time()
+    if now >= climbNoticeCooldown then
+      showStatus("[SkinDeep] Aucun mur devant toi.")
+      climbNoticeCooldown = now + 1.5
+    end
+    return
+  end
+
+  local controls = player.controls()
+  local forward = controls and (controls.forward or 0) or 0
+  local strafe = controls and (controls.strafe or 0) or 0
+  local jump = controls and controls.jump or false
+  local sneak = controls and controls.sneak or false
+  local nx, nz = hit.nx or 0, hit.nz or 0
+
+  -- Project horizontal input onto the wall so movement stays tangent to it.
+  local rx, rz = math.cos(yaw), math.sin(yaw)
+  local wx = fx * forward + rx * strafe
+  local wz = fz * forward + rz * strafe
+  local into = wx * nx + wz * nz
+  wx, wz = wx - nx * into, wz - nz * into
+  local length = math.sqrt(wx * wx + wz * wz)
+  if length > 1 then wx, wz = wx / length, wz / length end
+
+  local speed = 0.10
+  local vy = jump and 0.12 or (sneak and -0.12 or 0)
+  player.setVelocity(wx * speed, vy, wz * speed)
+end
+
 local function requestToggle()
   if not game.inWorld() or not player.exists() then
     showStatus("[SkinDeep] Entre dans un monde avant d'utiliser V.")
@@ -634,6 +694,7 @@ local function update(dt)
   clock = clock + dt
   phaseTime = phaseTime + dt
 
+  updateClimb()
   updateTransferMarker()
   for i = 1, math.min(#nodes, #voxels) do
     local v = voxels[i]
@@ -722,6 +783,14 @@ keys.bind({
 })
 
 keys.bind({
+  id = "skindeep.climb",
+  label = "SkinDeep : escalade",
+  default = "g",
+  description = "Activer ou désactiver l'escalade sur les murs en forme essaim",
+  onPress = toggleClimb
+})
+
+keys.bind({
   id = "skindeep.toggle",
   label = "SkinDeep : transformation",
   default = "v",
@@ -751,6 +820,7 @@ events.on("world_leave", function()
   phaseTime = 0
   transferAiming = false
   transfer = nil
+  climbEnabled = false
   for i = 1, #transferPreviewNodes do
     local node = transferPreviewNodes[i]
     if node and node:exists() then node:remove() end
