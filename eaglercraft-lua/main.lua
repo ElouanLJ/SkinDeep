@@ -7,6 +7,8 @@ local nodes = {}
 local cubeMesh = nil
 local lastX, lastY, lastZ = nil, nil, nil
 local velX, velY, velZ = 0, 0, 0
+local bodyYaw = 0
+local bodySin, bodyCos = 0, 1
 
 --__SKIN_VOXELS__
 
@@ -98,8 +100,9 @@ local function spawnNodes()
   makeMesh()
   local px, py, pz = player.pos()
   local yaw = math.rad(player.yaw())
-  local sy, cy = math.sin(yaw), math.cos(yaw)
+  bodySin, bodyCos = math.sin(yaw), math.cos(yaw)
   for i = 1, #voxels do
+    local sy, cy = bodySin, bodyCos
     local v = voxels[i]
     local wx, wy, wz = worldPoint(v.x, v.y, v.z, px, py, pz, sy, cy)
     v.px, v.py, v.pz = wx, wy, wz
@@ -236,8 +239,7 @@ local function update(dt)
   dt = clamp(dt or 0.05, 0, 0.1)
   if dt <= 0 then return end
   local px, py, pz = player.pos()
-  local yaw = math.rad(player.yaw())
-  local sy, cy = math.sin(yaw), math.cos(yaw)
+  local sy, cy = bodySin, bodyCos
   local moveX, moveY, moveZ = 0, 0, 0
   if lastX then
     moveX, moveY, moveZ = px - lastX, py - lastY, pz - lastZ
